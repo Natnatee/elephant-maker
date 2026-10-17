@@ -11,7 +11,7 @@ export default function TestFlashPage() {
     <main className="container py-8">
       <h1 className="text-3xl font-bold">ทดลองแฟลช ESP32-C3</h1>
       <p className="mt-3 mb-6 text-lg text-[var(--muted)]">
-        เลือกไฟล์ → เชื่อมต่อและตรวจบอร์ด → ยืนยันติดตั้ง
+        ทำตามขั้นตอน แล้วกด Flash
       </p>
       <TestFlash />
     </main>

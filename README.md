@@ -40,7 +40,7 @@ pnpm --package=playwright --shell-mode dlx "node tests/browser-smoke.mjs"
 
 - `/` — การ์ดโปรเจกต์ ค้นหาชื่อ/ปัญหา/แท็ก หมวด งบ ความยาก ความพร้อม และเรียงลำดับ
 - `/projects/k-line-read-only-demo` — ตัวอย่างหน้าคู่มือ วัสดุ ผู้สร้าง ขั้นตอน และแชร์
-- `/projects/test-esp32c3` — การ์ด mock **เทสesp32c3** ใช้รูปบอร์ดจริง ปุ่มแฟลชเปิด modal เลือกบอร์ด → BOOT/RESET → ตรวจ → ติดตั้ง → RESET
+- `/projects/test-esp32c3` — การ์ด mock **เทสesp32c3** ใช้รูปบอร์ดจริง ปุ่ม Flash เปิดหน้าต่าง 3 ส่วน: ขั้นตอน BOOT/RESET, กล่องสถานะ และปุ่ม Flash
 - `/submit` — ฟอร์ม 3 ขั้น เลือกรูปปก ดูตัวอย่าง บันทึกและเปิดร่างใน localStorage
 - `/submit/firmware-guide` — คู่มือเตรียม binary และข้อมูล manifest โดยไม่เดา offset
 - `/login` — สมัคร/เข้าสู่ระบบด้วยชื่อ Email Password หรือ Google ผ่าน Supabase ไม่มี Facebook login
@@ -51,15 +51,15 @@ pnpm --package=playwright --shell-mode dlx "node tests/browser-smoke.mjs"
 
 เปิด `/test-flash` บน Chrome/Edge บนคอม ผ่าน HTTPS หรือ localhost เป็นพื้นที่ทดลอง ยังไม่ใช่ระบบติดตั้งสำหรับคนทั่วไปที่ผ่านการทดสอบฮาร์ดแวร์แล้ว
 
-1. เลือกบอร์ด `ESP32-C3 SuperMini` จากการ์ดภาพถ่ายอ้างอิง (ตำแหน่งปุ่มอาจต่างตามล็อต ให้ตรวจชื่อ BOOT / RST บนบอร์ดจริง) เลือกโปรเจกต์ `ESP32_C3_CHECK` แล้วกด **เลือกโปรเจกต์นี้** ระบบโหลดชุดที่เตรียมไว้ในเครื่องและตรวจ SHA-256 ไม่ต้องเลือกหลายไฟล์หรือกรอก offset (ยังมีตัวเลือกไฟล์เองในหัวข้อขั้นสูง)
-2. เสียบ USB สายข้อมูล ปิด Serial Monitor กด BOOT ค้าง → กดแล้วปล่อย RESET → ปล่อย BOOT แล้วเลือกพอร์ตในเว็บ
-3. ระบบตรวจ ESP32-C3, revision, Flash ขนาดตรงกัน และสถานะ security ก่อนอนุญาตติดตั้ง ตัวช่วยตรวจทำงานใน RAM ไม่เขียน Flash แต่หยุดโปรแกรมเดิมชั่วคราว และปรับ watchdog แบบ volatile เพื่อรองรับ native USB
-4. ยืนยัน **ล้าง Flash ทั้งหมด** แล้วติดตั้ง ระบบตรวจ image XOR checksum และ SHA256/partition MD5 เมื่อมี ก่อนเขียน และตรวจ MD5 จาก Flash หลังเขียน ไม่แก้ eFuse
-5. เมื่อเขียนและตรวจข้อมูลผ่าน แสดงขั้นตอนหลังติดตั้งชัดเจน: กดแล้วปล่อย RESET **โดยไม่กด BOOT** เพื่อเริ่มโปรแกรม แล้วตรวจ LED/Serial ด้วยตัวเอง หากยังไม่เริ่มให้ถอดเสียบ USB การเขียนผ่านไม่ได้รับรองวงจรหรือการทำงาน 100%
+1. เปิดหน้าต่าง Flash ระบบเตรียมไฟล์และคำแนะนำของบอร์ดไว้ให้ ไม่มีตัวเลือกบอร์ดหรือไฟล์สำหรับผู้ติดตั้ง
+2. เสียบ USB กด BOOT ค้าง → กดแล้วปล่อย RESET → ปล่อย BOOT แล้วกด Flash ครั้งแรกเบราว์เซอร์ให้เลือกพอร์ต; ถ้ามีพอร์ตที่เคยอนุญาตตรงกับ USB ของบอร์ดเพียงตัวเดียว ระบบใช้พอร์ตนั้น
+3. ระบบตรวจชิป revision ความจุ Flash สถานะ security และความถูกต้องของไฟล์ก่อนเขียน เมื่อผ่านจะนับถอยหลัง 3 วินาที ปุ่มเดิมใช้ยกเลิกได้
+4. ใช้ `eraseAll: false` เขียน bootloader/partition table/app ตามช่วงข้อมูลจริง ไม่เขียน FF ข้ามช่องว่างทับ NVS รีเซ็ตเฉพาะ otadata เมื่อมี เพื่อไม่เลือก OTA เก่า ตรวจ MD5 หลังเขียน ไม่แก้ eFuse
+5. หลังตรวจข้อมูลผ่าน ระบบลองรีเซ็ตให้ หากทำไม่ได้จะแจ้งกด RESET โปรแกรมเดิมในพื้นที่เป้าหมายถูกแทนที่ แต่ไม่ล้าง Flash ทั้งชิป กล่องแสดงสถานะติดตั้ง ไม่ใช่ตัวอ่าน Serial ของแอปหลังบูต
 
 คำแนะนำตามบอร์ดอยู่ใน `src/lib/flash-boards.ts` แยก error ชุดไฟล์, การเชื่อมต่อ และการเขียน: ปัญหาเข้าโหมดดาวน์โหลดแนะนำ BOOT → RESET → ปล่อย BOOT; ปัญหาเปิดพอร์ตแนะนำปิด Serial Monitor ส่วนปัญหาระหว่างเขียนต้องถือว่าอาจเขียนไปแล้วบางส่วน ไม่แสดงว่า Flash ยังไม่เปลี่ยน
 
-ไฟล์ไม่อัปโหลดขึ้นเซิร์ฟเวอร์ ไม่ build firmware และไม่อ่าน `secrets.h` อัตโนมัติ โปรเจกต์ `ESP32_C3_CHECK` ฝังข้อมูล Wi-Fi ใน binary ได้ จึงต้องเปลี่ยนเป็นข้อมูลทดสอบก่อนแจกไฟล์ ไฟล์แบบ OTA-only ต้องมี ota_0 และ otadata ที่อยู่ในไฟล์เป็น FF เพื่อให้เริ่มจาก ota_0 หลังล้างทั้งหมด
+ไฟล์ไม่อัปโหลดขึ้นเซิร์ฟเวอร์ ไม่ build firmware และไม่อ่าน `secrets.h` อัตโนมัติ โปรเจกต์ `ESP32_C3_CHECK` ฝังข้อมูล Wi-Fi ใน binary ได้ จึงต้องเปลี่ยนเป็นข้อมูลทดสอบก่อนแจกไฟล์ ไฟล์แบบ OTA-only ต้องมี ota_0 และ otadata ที่อยู่ในไฟล์เป็น FF ระบบจะรีเซ็ตเฉพาะ OTA metadata เพื่อเริ่มจาก ota_0 ไม่ล้าง Flash ทั้งชิป
 
 ### เตรียมชุดจากผล build (ทำครั้งเดียว หรือเมื่อ firmware เปลี่ยน)
 
@@ -80,17 +80,17 @@ pnpm dev --hostname 127.0.0.1
 
 ตัวเตรียมไฟล์อ่าน offset bootloader/table จาก PlatformIO metadata และ app จาก partition table ตรวจ image checksums/hashes ก่อนสร้าง merged binary โดยเว้น otadata เป็น FF ไม่มี boot_app0 และไม่มีไฟล์จากบอร์ดจริง ไม่รับ app-only, encrypted partitions หรือ app สำรองอื่น
 
-หน้า experimental นี้มีโปรเจกต์ทดสอบ local หนึ่งรายการ ยังไม่ใช่ระบบรายการ firmware ที่เผยแพร่ให้คนทั่วไป บน Vercel ยังใช้ไฟล์จากคอมในหัวข้อขั้นสูงได้ แต่ไม่มีชุด private ให้ดาวน์โหลด
+หน้า experimental นี้มีโปรเจกต์ทดสอบ local หนึ่งรายการ ยังไม่ใช่ระบบเผยแพร่ firmware สาธารณะ บน Vercel จะไม่ติดตั้งชุด private นี้ และไม่มีช่องเลือกไฟล์เองในหน้าต่างแบบง่าย
 
 ทดสอบ UI โดยไม่เข้าถึงฮาร์ดแวร์:
 
 ```bash
 # Modal บนการ์ดโปรเจกต์ (ขณะ pnpm dev ทำงาน; mock API/picker ไม่แตะฮาร์ดแวร์)
 pnpm --package=playwright --shell-mode dlx "node tests/browser-project-flash.mjs"
-# Production privacy + synthetic firmware (หลัง pnpm build)
-pnpm --package=playwright --shell-mode dlx "node tests/with-test-server.mjs"
-# Development + ชุดจริงในเครื่อง (หลังเตรียมชุด และไม่มี pnpm dev อีกตัว)
-pnpm --package=playwright --shell-mode dlx "node tests/with-test-server.mjs --dev"
+# ขั้นตอนอัตโนมัติ / ยกเลิก / ถอดสาย ใช้เฟิร์มแวร์และอุปกรณ์จำลอง
+pnpm --package=esbuild --package=playwright --shell-mode dlx "node tests/browser-test-flash.mjs"
+# รันด้วย test server แยกหลัง pnpm build
+pnpm --package=esbuild --package=playwright --shell-mode dlx "node tests/with-test-server.mjs"
 ```
 
 ## สิ่งที่เป็น mock
@@ -101,7 +101,7 @@ pnpm --package=playwright --shell-mode dlx "node tests/with-test-server.mjs --de
 - ร่างเก็บเฉพาะเบราว์เซอร์นั้น ไม่ซิงก์ และอาจหายเมื่อเคลียร์ข้อมูล
 - รูป/ไบนารีที่เลือกเก็บเพียง metadata ไม่อัปโหลด ไม่เก็บ bytes ใน localStorage; รูป preview ต้องเลือกใหม่เมื่อเปิดร่าง
 - ไฟล์ในโปรเจกต์เป็น metadata ไม่มี URL ดาวน์โหลด ไม่มี binary ใช้งานจริง
-- ปุ่มแฟลชในหน้าโปรเจกต์ตัวอย่างอื่นยังปิดไว้; **เทสesp32c3** และ `/test-flash` ใช้เครื่องมือ Web Serial จริง ต้องยืนยันล้างข้อมูลก่อนติดตั้ง modal ใช้ native dialog และไม่ให้ปิดระหว่างโหลดชุด/ตรวจบอร์ด/เขียน รวมถึงช่วง cleanup
+- ปุ่มแฟลชในหน้าโปรเจกต์ตัวอย่างอื่นยังปิดไว้; **เทสesp32c3** และ `/test-flash` ใช้เครื่องมือ Web Serial จริง ตรวจบอร์ดแล้วนับถอยหลังก่อนติดตั้ง modal ใช้ native dialog และไม่ให้ปิดระหว่างโหลดชุด/ตรวจบอร์ด/เขียน รวมถึงช่วง cleanup
 - บัญชีจำลองไม่ใช่ระบบสิทธิ์หรือการยืนยันตัวตน ไม่มี token
 - ภาพประกอบ SVG อยู่ใน `public/images` รูปบอร์ดที่ผู้ใช้ให้มาอยู่ใน `public/board/esp32c3Supermini.webp` ไม่โหลดภาพหรือฟอนต์ภายนอก
 

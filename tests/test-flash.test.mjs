@@ -73,6 +73,11 @@ test("merged C3 factory image returns capacity and offsets without mutation", ()
   const bytes = fixture();
   const original = bytes.slice();
   assert.deepEqual(validate(bytes), {
+    writeRanges: [
+      { kind: "bootloader", offset: 0, byteLength: 64 },
+      { kind: "partition-table", offset: 0x8000, byteLength: 0xc00 },
+      { kind: "application", offset: 0x10000, byteLength: 64 },
+    ],
     flashBytes: 4 * 1024 * 1024,
     flashSizeLabel: "4MB",
     applicationOffset: 0x10000,
@@ -248,4 +253,19 @@ test("checks complete segment headers, payloads, padding/checksum and hash bytes
   entry(large, 1, 0, 0, 0x10000, 0x1000);
   image(large, 0x10000, [0x1000]);
   assert.throws(() => validate(large), /Factory.*ไม่ครบ/);
+});
+
+test("write ranges include footer hashes, exclude unused sectors and explicitly name OTA reset", () => {
+  const bytes = new Uint8Array(0x14000).fill(0xff);
+  bytes.set(fixture(1));
+  const bootEnd = image(bytes, 0, [0x1000], 1);
+  assert.deepEqual(validate(bytes).writeRanges, [
+    { kind: "bootloader", offset: 0, byteLength: bootEnd },
+    { kind: "partition-table", offset: 0x8000, byteLength: 0xc00 },
+    { kind: "application", offset: 0x10000, byteLength: 96 },
+  ]);
+  entry(bytes, 2, 1, 0, 0x220000, 0x2000);
+  assert.deepEqual(validate(bytes).writeRanges.at(-1), {
+    kind: "otadata-reset", offset: 0x220000, byteLength: 0x2000,
+  });
 });

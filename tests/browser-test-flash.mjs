@@ -1,191 +1,106 @@
-import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
-import path from "node:path";
-import { createRequire } from "node:module";
+import assert from 'node:assert/strict';
+import { launch, origin, mockApi, mockSerial, ready, shape, buildHarness, harnessPage } from './simple-flash-harness.mjs';
 
-const packagePath = (process.env.PATH ?? "")
-  .split(path.delimiter)
-  .map((dir) => path.resolve(dir, "../playwright/package.json"))
-  .find(existsSync);
-if (!packagePath)
-  throw new Error(
-    'Run: pnpm --package=playwright --shell-mode dlx "node tests/browser-test-flash.mjs"',
-  );
-const { chromium } = createRequire(packagePath)("playwright");
-const browser = await chromium.launch({
-  channel: process.env.PLAYWRIGHT_CHANNEL || "msedge",
-});
-const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
-const errors = [];
-page.on("pageerror", (error) => errors.push(error.message));
-// Never show a hardware picker or connect to any real device during browser tests.
-await page.addInitScript(() =>
-  Object.defineProperty(navigator, "serial", {
-    configurable: true,
-    value: {
-      requestPort: async () => {
-        throw new DOMException("Cancelled", "NotFoundError");
-      },
-    },
-  }),
-);
-function mergedFixture() {
-  const bytes = new Uint8Array(0x10030).fill(0xff);
-  const view = new DataView(bytes.buffer);
-  for (const offset of [0, 0x10000]) {
-    bytes.fill(0, offset, offset + 48);
-    bytes[offset] = 0xe9;
-    bytes[offset + 1] = 1;
-    bytes[offset + 3] = 0x20;
-    view.setUint16(offset + 12, 5, true);
-    view.setUint32(offset + 24, 0x3fc80000, true);
-    view.setUint32(offset + 28, 4, true);
-    bytes[offset + 47] = 0xef;
-  }
-  bytes.fill(0, 0x8000, 0x8020);
-  view.setUint16(0x8000, 0x50aa, true);
-  view.setUint32(0x8004, 0x10000, true);
-  view.setUint32(0x8008, 0x100000, true);
-  return Buffer.from(bytes);
-}
+const browser = await launch();
 try {
-  await page.goto(
-    `${process.env.TEST_BASE_URL || "http://localhost:3000"}/test-flash`,
-    { waitUntil: "networkidle" },
-  );
-  await page
-    .getByRole("heading", { name: "ทดลองแฟลช ESP32-C3", exact: true })
-    .waitFor();
-  const connect = page.getByRole("button", {
-    name: "เลือกพอร์ตและตรวจบอร์ด",
-    exact: true,
-  });
-  const install = page.getByRole("button", {
-    name: "ล้างข้อมูลและติดตั้ง",
-    exact: true,
-  });
-  assert.equal(await connect.isDisabled(), true);
-  assert.equal(await install.isDisabled(), true);
-  const chooseProject = page.getByRole("button", {
-    name: "เลือกโปรเจกต์นี้",
-    exact: true,
-  });
-  assert.equal(await chooseProject.isDisabled(), true);
-  const boardImage = page.getByRole("img", {
-    name: /ภาพถ่ายอ้างอิงบอร์ด ESP32-C3 SuperMini/,
-  });
-  await boardImage.waitFor();
-  assert.equal(
-    await boardImage.evaluate(
-      (image) => image.complete && image.naturalWidth > 0,
-    ),
-    true,
-  );
-  await page.getByRole("radio", { name: /ESP32-C3 SuperMini/ }).check();
-  assert.equal(await chooseProject.isEnabled(), true);
-  await page
-    .getByRole("heading", {
-      name: "เข้าโหมดแฟลชสำหรับ ESP32-C3 SuperMini",
-      exact: true,
-    })
-    .waitFor();
-  const steps = await page.locator("ol li").allTextContents();
-  assert.equal(steps.length, 4);
-  assert.match(steps[1], /กด BOOT ค้าง/);
-  assert.match(steps[2], /กดแล้วปล่อย RESET/);
-  assert.match(steps[3], /ปล่อย BOOT/);
-  await page
-    .getByText("ขั้นสูง: เลือกไฟล์ .bin จากคอมเอง", { exact: true })
-    .click();
-  await page.locator('input[type="file"]').setInputFiles({
-    name: "app-only.bin",
-    mimeType: "application/octet-stream",
-    buffer: Buffer.alloc(64),
-  });
-  await page.getByRole("status").filter({ hasText: "ทำต่อไม่ได้" }).waitFor();
-  assert.equal(await connect.isDisabled(), true);
-  await page.locator('input[type="file"]').setInputFiles({
-    name: "synthetic-merged.bin",
-    mimeType: "application/octet-stream",
-    buffer: mergedFixture(),
-  });
-  await page.getByText("synthetic-merged.bin", { exact: false }).waitFor();
-  assert.equal(await connect.isEnabled(), true);
-  assert.equal(await install.isDisabled(), true);
-  assert.equal(await page.getByRole("checkbox").isDisabled(), true);
-  await connect.click();
-  await page
-    .getByRole("status")
-    .filter({ hasText: "ยกเลิกเลือกพอร์ต" })
-    .waitFor();
-  assert.equal(await install.isDisabled(), true);
-  assert.equal(await connect.isEnabled(), true);
-  if (!process.argv.includes("--local-package")) {
-    const denied = await page.request.get(
-      `${process.env.TEST_BASE_URL || "http://localhost:3000"}/api/test-flash/esp32-c3-check`,
-      { headers: { "x-elephant-local-test": "1" } },
-    );
-    assert.equal(
-      denied.status(),
-      404,
-      "production must never serve the private package",
-    );
-    assert.equal(denied.headers()["cache-control"], "no-store");
-    const bytes = mergedFixture();
-    await page.route("**/api/test-flash/esp32-c3-check*", (route) => {
-      const download =
-        new URL(route.request().url()).searchParams.get("download") === "1";
-      return download
-        ? route.fulfill({
-            contentType: "application/octet-stream",
-            body: bytes,
-          })
-        : route.fulfill({
-            json: {
-              id: "esp32-c3-check",
-              name: "ESP32_C3_CHECK",
-              chip: "ESP32-C3",
-              board: "ESP32-C3 SuperMini",
-              flashBytes: 4194304,
-              byteLength: bytes.length,
-              sha256: createHash("sha256").update(bytes).digest("hex"),
-              applicationOffset: 65536,
-              scope: "local-only",
-              includesWifiCredentials: true,
-              preparedAt: "2026-10-14T00:00:00.000Z",
-            },
-          });
-    });
+  for (const mode of ['valid', 'metadata', 'digest', 'missing']) {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    const calls = await mockApi(page, mode);
+    await mockSerial(page);
+    await page.goto(`${origin}/test-flash`);
+    const main = page.getByRole('main');
+    await shape(main);
+    const flash = main.getByRole('button', { name: 'Flash', exact: true });
+    if (mode === 'valid') {
+      await ready(main);
+      assert.deepEqual([...new Set(calls)], ['', '?download=1']);
+      const before = await page.evaluate(() => window.flashMock);
+      assert.ok(before.gets > 0);
+      assert.equal(before.requests.length, 0);
+      assert.equal(before.opens, 0);
+      await flash.click();
+      await page.waitForFunction(() => window.flashMock.requests.length === 1);
+      const request = await page.evaluate(() => window.flashMock.requests[0]);
+      assert.equal(request.active, true);
+      assert.deepEqual(request.options, { filters: [{ usbVendorId: 0x303a, usbProductId: 0x1001 }] });
+      await page.evaluate(() => window.flashMock.cancelPicker());
+      await main.getByRole('log').filter({ hasText: 'ยังไม่ได้ติดตั้ง' }).waitFor();
+      assert.equal(await flash.isEnabled(), true);
+    } else {
+      await main.getByRole('log').filter({ hasText: /ไม่สำเร็จ/ }).waitFor();
+      assert.equal(await flash.isDisabled(), true);
+      await flash.evaluate(node => node.click());
+      assert.equal(await page.evaluate(() => window.flashMock.requests.length), 0);
+      assert.deepEqual([...new Set(calls)], mode === 'digest' ? ['', '?download=1'] : ['']);
+    }
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    assert.deepEqual(errors, []);
+    await page.close();
+    console.log(`PASS actual page: ${mode}, no inputs, serial safety, responsive`);
   }
-  await page.getByRole("combobox").selectOption("esp32-c3-check");
-  await page
-    .getByRole("button", { name: "เลือกโปรเจกต์นี้", exact: true })
-    .click();
-  await page
-    .getByRole("status")
-    .filter({ hasText: "เลือก ESP32_C3_CHECK แล้ว" })
-    .waitFor();
-  assert.equal(await connect.isEnabled(), true);
-  assert.equal(await install.isDisabled(), true);
-  assert.equal(await page.getByRole("checkbox").isDisabled(), true);
-  await connect.click();
-  await page
-    .getByRole("status")
-    .filter({ hasText: "ยกเลิกเลือกพอร์ต" })
-    .waitFor();
-  assert.equal(await install.isDisabled(), true);
-  await page.setViewportSize({ width: 390, height: 844 });
-  assert.equal(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= innerWidth,
-    ),
-    true,
-  );
-  assert.deepEqual(errors, []);
-  console.log(
-    `PASS test-flash project selection / ${process.argv.includes("--local-package") ? "real local firmware" : "production privacy + synthetic firmware"} / file validation / write gating / cancelled port / mobile width (no hardware accessed)`,
-  );
-} finally {
-  await browser.close();
-}
+
+  const script = await buildHarness();
+  for (const granted of [[], [false], [true], [false, true], [true, true]]) {
+    const page = await harnessPage(browser, script, granted);
+    assert.equal(await page.evaluate(() => window.flashMock.inspections.length), 0);
+    assert.equal(await page.evaluate(() => window.flashMock.opens), 0);
+    await page.getByRole('button', { name: 'Flash', exact: true }).click();
+    const reuse = granted.filter(Boolean).length === 1;
+    if (!reuse) {
+      await page.waitForFunction(() => window.flashMock.requests.length === 1);
+      assert.equal(await page.evaluate(() => window.flashMock.requests[0].active), true);
+      await page.evaluate(() => window.flashMock.choose());
+    }
+    await page.getByRole('log').filter({ hasText: '3 วินาที' }).waitFor();
+    assert.equal(await page.evaluate(() => window.flashMock.requests.length), reuse ? 0 : 1);
+    assert.deepEqual(await page.evaluate(() => window.flashMock.inspections), [reuse ? granted.indexOf(true) : 'chosen']);
+    await page.getByRole('button', { name: 'ยกเลิก', exact: true }).click();
+    await page.getByRole('log').filter({ hasText: 'ยังไม่ได้ติดตั้ง' }).waitFor();
+    await page.waitForTimeout(3100);
+    assert.equal(await page.evaluate(() => window.flashMock.installs), 0);
+    assert.equal(await page.evaluate(() => window.flashMock.closes), 1);
+    await page.close();
+    console.log(`PASS isolated permitted ports ${JSON.stringify(granted)} + countdown cancel`);
+  }
+  for (const outcome of ['unplug', 'incompatible', 'automatic', 'manual-required', 'failure']) {
+    const page = await harnessPage(browser, script, [true]);
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.evaluate(outcome => {
+      window.flashMock.compatible = outcome !== 'incompatible';
+      window.flashMock.reset = outcome;
+      window.flashMock.failWrite = outcome === 'failure';
+    }, outcome);
+    await page.getByRole('button', { name: 'Flash', exact: true }).click();
+    if (outcome === 'incompatible') {
+      await page.getByRole('log').filter({ hasText: /ไม่ผ่าน/ }).waitFor();
+    } else {
+      await page.getByRole('log').filter({ hasText: '3 วินาที' }).waitFor();
+      if (outcome === 'unplug') {
+        await page.evaluate(() => window.flashMock.unplug());
+        await page.getByRole('log').filter({ hasText: 'ยังไม่ได้ติดตั้ง' }).waitFor();
+      } else {
+        await page.getByRole('log').filter({ hasText: '2 วินาที' }).waitFor();
+        await page.getByRole('log').filter({ hasText: '1 วินาที' }).waitFor();
+        await page.getByRole('log').filter({ hasText: '25%' }).waitFor();
+        assert.equal(await page.getByRole('button').isDisabled(), true);
+        assert.equal(await page.evaluate(() => window.flashMock.installs), 1);
+        await page.evaluate(() => window.flashMock.finish());
+        await page.getByRole('log').filter({ hasText: outcome === 'failure' ? 'ไม่สำเร็จ' : 'ติดตั้งสำเร็จ' }).waitFor();
+        if (outcome === 'manual-required') assert.match(await page.getByRole('log').innerText(), /RESET/);
+        if (outcome === 'automatic') assert.equal(await page.getByRole('log').innerText(), 'ติดตั้งสำเร็จแล้ว');
+      }
+    }
+    await page.waitForFunction(() => window.flashMock.closes === 1);
+    assert.equal(await page.getByRole('button').isEnabled(), true);
+    if (['unplug', 'incompatible'].includes(outcome)) {
+      await page.waitForTimeout(3100);
+      assert.equal(await page.evaluate(() => window.flashMock.installs), 0);
+    }
+    assert.deepEqual(errors, []);
+    await page.close();
+    console.log(`PASS isolated ${outcome}`);
+  }
+} finally { await browser.close(); }

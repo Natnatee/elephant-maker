@@ -23,10 +23,10 @@ const { SUPERMINI_BOARD: board, explainFlashError: explain } =
 
 test("SuperMini profile includes board image, ordered BOOT instructions and reset after flashing", () => {
   assert.equal(board.chip, "ESP32-C3");
-  assert.equal(board.prepareSteps.length, 4);
-  assert.match(board.prepareSteps[1], /กด BOOT ค้าง/);
-  assert.match(board.prepareSteps[2], /ขณะกด BOOT ค้าง.*กดแล้วปล่อย RESET/);
-  assert.match(board.prepareSteps[3], /ปล่อย BOOT.*เลือกพอร์ต/);
+  assert.equal(board.prepareSteps.length, 3);
+  assert.match(board.prepareSteps[1], /กด BOOT ค้าง.*กดแล้วปล่อย RESET.*ปล่อย BOOT/);
+  assert.match(board.prepareSteps[2], /กด Flash.*เลือกบอร์ด/);
+  assert.deepEqual(board.usbFilters, [{ usbVendorId: 0x303a, usbProductId: 0x1001 }]);
   assert.match(board.afterFlash, /RESET.*ไม่ต้องกด BOOT/);
   assert.equal(
     existsSync(new URL(`../public${board.image}`, import.meta.url)),

@@ -308,7 +308,7 @@ test("inspect disconnects if RAM stub does not start", async () => {
   assert.ok(!h.calls.some(([name]) => name === "detectFlashSize"));
 });
 
-test("install writes validated merged bytes at zero with explicit erase, keep options and real MD5", async () => {
+test("install writes only validated image ranges without chip erase, with keep options and real MD5", async () => {
   const h = harness();
   const bytes = fixture({ hash: true, md5: true });
   const original = bytes.slice();
@@ -321,9 +321,12 @@ test("install writes validated merged bytes at zero with explicit erase, keep op
     ["security", "writeFlash"],
   );
   const config = h.calls[1][1];
-  assert.deepEqual(config.fileArray, [{ data: bytes, address: 0 }]);
-  assert.equal(config.fileArray[0].data, bytes);
-  assert.equal(config.eraseAll, true);
+  assert.deepEqual(config.fileArray, [
+    { data: bytes.slice(0, 96), address: 0 },
+    { data: bytes.slice(0x8000, 0x8c00), address: 0x8000 },
+    { data: bytes.slice(0x10000, 0x10060), address: 0x10000 },
+  ]);
+  assert.equal(config.eraseAll, false);
   assert.equal(config.compress, true);
   for (const key of ["flashMode", "flashFreq", "flashSize"])
     assert.equal(config[key], "keep");
@@ -334,8 +337,11 @@ test("install writes validated merged bytes at zero with explicit erase, keep op
       createHash("md5").update(data).digest("hex"),
     );
   }
-  config.reportProgress(0, 17, 42);
-  assert.deepEqual(progress, [[17, 42]]);
+  config.reportProgress(0, 42, 42);
+  config.reportProgress(1, 10, 20);
+  config.reportProgress(1, 20, 20);
+  config.reportProgress(2, 42, 42);
+  assert.deepEqual(progress, [[96, 3264], [1632, 3264], [3168, 3264], [3264, 3264]]);
   assert.deepEqual(bytes, original);
 });
 for (const [name, security] of unsafeSecurity) {
@@ -463,4 +469,62 @@ test("integrity accepts legacy images without optional hashes", async () => {
   const { api } = harness();
   const bytes = fixture();
   await api.verifyPackageIntegrity(bytes, validate(bytes));
+});
+
+for (const subtype of [0, 0x10]) {
+  test(`overwrite preserves non-target sectors and resets only declared otadata (${subtype})`, async () => {
+    const h = harness();
+    const bytes = fixture();
+    const view = new DataView(bytes.buffer);
+    bytes[0x8023] = subtype;
+    // Replace NVS entry with otadata; NVS and alternate app on the device remain untouched.
+    bytes[0x8003] = 0;
+    view.setUint32(0x8004, 0x220000, true);
+    view.setUint32(0x8008, 0x2000, true);
+    const original = bytes.slice();
+    await h.api.installFlashPackage(h.device(), bytes, () => {});
+    const config = h.calls.find(([name]) => name === "writeFlash")[1];
+    assert.equal(config.eraseAll, false);
+    assert.deepEqual(config.fileArray.map(({ address, data }) => [address, data.length]),
+      [[0, 64], [0x8000, 0xc00], [0x10000, 64], [0x220000, 0x2000]]);
+    assert.ok(config.fileArray[3].data.every((b) => b === 0xff));
+    const flash = new Uint8Array(0x400000).fill(0x5a);
+    const touched = new Set();
+    for (const { address, data } of config.fileArray) {
+      assert.equal(address % 0x1000, 0);
+      const end = Math.ceil((address + data.length) / 0x1000) * 0x1000;
+      for (let sector = address; sector < end; sector += 0x1000) {
+        assert.ok(!touched.has(sector));
+        touched.add(sector);
+      }
+      flash.fill(0xff, address, end);
+      flash.set(data, address);
+    }
+    assert.deepEqual([...touched], [0, 0x8000, 0x10000, 0x220000, 0x221000]);
+    for (let i = 0; i < flash.length; i++) {
+      if (!touched.has(Math.floor(i / 0x1000) * 0x1000)) assert.equal(flash[i], 0x5a);
+    }
+    assert.deepEqual(bytes, original);
+  });
+}
+for (const reset of ["ok", "disconnect", "unsupported"]) {
+  test(`reset after verified write: ${reset}`, async () => {
+    const h = harness();
+    const device = h.device();
+    if (reset !== "unsupported") device.loader.after = async (mode) => {
+      h.calls.push(["after", mode]);
+      if (reset === "disconnect") throw new Error("USB disconnected");
+    };
+    const result = await h.api.installFlashPackage(device, fixture(), () => {});
+    assert.deepEqual(result, { reset: reset === "ok" ? "attempted" : "manual-required" });
+    assert.deepEqual(h.calls.map(([name]) => name),
+      ["security", "writeFlash", ...(reset === "unsupported" ? [] : ["after"])]);
+  });
+}
+test("write or MD5 failure never attempts reset", async () => {
+  const h = harness();
+  const device = h.device();
+  device.loader.writeFlash = async () => { throw new Error("MD5 mismatch"); };
+  device.loader.after = async () => assert.fail("must not reset");
+  await assert.rejects(h.api.installFlashPackage(device, fixture(), () => {}), /MD5 mismatch/);
 });

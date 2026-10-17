@@ -1,4 +1,11 @@
+export type TestFlashWriteRange = {
+  kind: "bootloader" | "partition-table" | "application" | "otadata-reset";
+  offset: number;
+  byteLength: number;
+};
+
 export type TestFlashPackage = {
+  writeRanges: TestFlashWriteRange[];
   flashBytes: number;
   flashSizeLabel: "1MB" | "2MB" | "4MB" | "8MB" | "16MB";
   applicationOffset: number;
@@ -13,7 +20,8 @@ const MAX_BYTES = 16 * 1024 * 1024;
 const LABELS = ["1MB", "2MB", "4MB", "8MB", "16MB"] as const;
 
 /**
- * Experimental provisioning only: caller must confirm a full erase (eraseAll: true).
+ * Standard sector-scoped overwrite. OTA metadata is intentionally reset so the
+ * bootloader selects factory/ota_0 instead of a stale OTA selection.
  * Checks structure and ESP XOR checksum, not partition MD5, app SHA256 or signatures.
  */
 export function validateTestFlashPackage(bytes: Uint8Array): TestFlashPackage {
@@ -52,8 +60,13 @@ export function validateTestFlashPackage(bytes: Uint8Array): TestFlashPackage {
     const end = offset + Math.ceil((cursor - offset + 1) / 16) * 16;
     requireBytes(end + (hash ? 32 : 0));
     if (bytes[end - 1] !== checksum) fail(`${name}: XOR checksum ไม่ถูกต้อง`);
+    return end + (hash ? 32 : 0);
   };
-  image(0, TABLE, "Bootloader");
+  const bootloaderEnd = image(0, TABLE, "Bootloader");
+  const writeRanges: TestFlashWriteRange[] = [
+    { kind: "bootloader", offset: 0, byteLength: bootloaderEnd },
+    { kind: "partition-table", offset: TABLE, byteLength: 0xc00 },
+  ];
   const sizeCode = bytes[3] >>> 4;
   if (sizeCode > 4) fail("รหัสขนาดแฟลชไม่รองรับ (รองรับ 1/2/4/8/16MB)");
   const flashBytes = 1024 * 1024 * 2 ** sizeCode;
@@ -118,6 +131,7 @@ export function validateTestFlashPackage(bytes: Uint8Array): TestFlashPackage {
         fail(
           "otadata ต้องเป็น FF ทั้งหมด: กรุณา merge bootloader+partitions+firmware ใหม่โดยไม่ใส่ boot_app0 / otadata",
         );
+      writeRanges.push({ kind: "otadata-reset", offset, byteLength: size });
     }
     if (type === 0) {
       const app = { offset, end, subtype };
@@ -144,12 +158,28 @@ export function validateTestFlashPackage(bytes: Uint8Array): TestFlashPackage {
         "ไม่รองรับหลาย application images: ข้อมูล app partition อื่นต้องเป็น FF ทั้งหมด",
       );
   }
-  image(
+  const applicationEnd = image(
     selected.offset,
     selected.end,
     factory ? "Factory application" : "OTA0 application",
   );
+  writeRanges.push({
+    kind: "application",
+    offset: selected.offset,
+    byteLength: applicationEnd - selected.offset,
+  });
+  writeRanges.sort((a, b) => a.offset - b.offset);
+  for (let i = 0; i < writeRanges.length; i++) {
+    const range = writeRanges[i];
+    const sectorEnd = Math.ceil((range.offset + range.byteLength) / 0x1000) * 0x1000;
+    if (
+      range.offset % 0x1000 ||
+      sectorEnd > flashBytes ||
+      (i + 1 < writeRanges.length && sectorEnd > writeRanges[i + 1].offset)
+    ) fail("พื้นที่ sector สำหรับเขียนซ้อนทับกันหรือเกินความจุแฟลช");
+  }
   return {
+    writeRanges,
     flashBytes,
     flashSizeLabel: LABELS[sizeCode],
     applicationOffset: selected.offset,

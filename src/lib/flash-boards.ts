@@ -4,11 +4,11 @@ export const SUPERMINI_BOARD = {
   chip: "ESP32-C3",
   flashSize: "4 MB",
   image: "/board/esp32c3Supermini.webp",
+  usbFilters: [{ usbVendorId: 0x303a, usbProductId: 0x1001 }],
   prepareSteps: [
-    "เสียบสาย USB ที่ส่งข้อมูลได้ และปิด Serial Monitor",
-    "กด BOOT ค้างไว้ อย่าเพิ่งปล่อย",
-    "ขณะกด BOOT ค้าง ให้กดแล้วปล่อย RESET",
-    "ปล่อย BOOT แล้วกด “เลือกพอร์ตและตรวจบอร์ด” ในเว็บ",
+    "เสียบ ESP32-C3 SuperMini ด้วยสาย USB ที่ส่งข้อมูลได้ และปิดโปรแกรมอื่นที่ใช้บอร์ด",
+    "กด BOOT ค้าง กดแล้วปล่อย RESET จากนั้นปล่อย BOOT",
+    "กด Flash แล้วเลือกบอร์ดของคุณหากมีหน้าต่างให้เลือก",
   ],
   afterFlash: "กดแล้วปล่อย RESET โดยไม่ต้องกด BOOT เพื่อเริ่มโปรแกรม",
 } as const;

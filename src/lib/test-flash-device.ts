@@ -157,11 +157,17 @@ export async function verifyPackageIntegrity(
   }
 }
 
+export type FlashInstallResult = {
+  reset: "attempted" | "manual-required";
+};
+
 export async function installFlashPackage(
   device: FlashDevice,
   bytes: Uint8Array,
   reportProgress: (written: number, total: number) => void,
-) {
+): Promise<FlashInstallResult> {
+  // Snapshot the package before asynchronous verification and device operations.
+  bytes = bytes.slice();
   const info = validateTestFlashPackage(bytes);
   checkFlashCompatibility(device, bytes, info);
   await verifyPackageIntegrity(bytes, info);
@@ -174,15 +180,40 @@ export async function installFlashPackage(
     security.flashCryptCnt !== 0
   )
     throw new Error("สถานะความปลอดภัยไม่รองรับ หยุดก่อนเขียน");
+  const fileArray = info.writeRanges.map((range) => ({
+    address: range.offset,
+    // Reset only the validated OTA metadata partition, including both selection sectors.
+    data: range.kind === "otadata-reset"
+      ? new Uint8Array(range.byteLength).fill(0xff)
+      : bytes.slice(range.offset, range.offset + range.byteLength),
+  }));
+  const totalBytes = fileArray.reduce((sum, file) => sum + file.data.length, 0);
+  const completed = fileArray.map(() => 0);
   await device.loader.writeFlash({
-    fileArray: [{ data: bytes, address: 0 }],
+    fileArray,
     flashMode: "keep",
     flashFreq: "keep",
     flashSize: "keep",
-    eraseAll: true,
+    eraseAll: false,
     compress: true,
     calculateMD5Hash: (image) =>
       SparkMD5.ArrayBuffer.hash(new Uint8Array(image).buffer),
-    reportProgress: (_index, written, total) => reportProgress(written, total),
+    reportProgress: (index, written, total) => {
+      if (!fileArray[index] || total <= 0) return;
+      completed[index] = Math.max(completed[index], Math.floor(
+        fileArray[index].data.length * Math.min(1, Math.max(0, written / total)),
+      ));
+      reportProgress(completed.reduce((sum, count) => sum + count, 0), totalBytes);
+    },
   });
+  // writeFlash has verified every range's MD5 before reset can disconnect native USB.
+  if (typeof device.loader.after === "function") {
+    try {
+      await device.loader.after("hard_reset");
+      return { reset: "attempted" };
+    } catch {
+      // Firmware is verified; the parent can prompt RESET if USB reset is unavailable.
+    }
+  }
+  return { reset: "manual-required" };
 }
