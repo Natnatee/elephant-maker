@@ -85,6 +85,30 @@ test("DB auth/not-found/offline errors return safe actionable status", async () 
   }
   assert.equal((await harness({ fail: true }).request(null, { method: "GET" })).status, 503);
 });
+test("share popover uses canonical encoded project links, not native share or the current page", () => {
+  const source = readFileSync(new URL("../src/components/project-engagement.tsx", import.meta.url), "utf8");
+  assert.ok(source.includes('new URL(`/projects/${encodeURIComponent(id)}`, window.location.origin).href'));
+  assert.ok(!source.includes("window.location.href"));
+  assert.ok(!source.includes("navigator.share"));
+  assert.ok(!source.includes("shareProject("));
+  for (const endpoint of ["https://www.facebook.com/sharer/sharer.php?u=", "https://twitter.com/intent/tweet?url=", "https://social-plugins.line.me/lineit/share?url="]) {
+    assert.ok(source.includes(endpoint + "${encodeURIComponent(shareUrl)}"));
+  }
+  assert.equal((source.match(/rel="noopener noreferrer"/g) || []).length, 3);
+  assert.ok(source.includes("encodeURIComponent(title)"));
+  assert.ok(source.includes("navigator.clipboard.writeText(shareUrl)"));
+  assert.ok(source.includes('document.execCommand("copy")'));
+  assert.ok(source.includes("finally { input.remove(); }"));
+});
+
+test("share menu has accessible dismissal, focus and keyboard navigation without changing compact actions", () => {
+  const source = readFileSync(new URL("../src/components/project-engagement.tsx", import.meta.url), "utf8");
+  for (const expected of ['aria-haspopup="menu"', 'aria-expanded={shareOpen}', 'role="menu"', 'role="menuitem"', 'event.key === "Escape"', 'event.key === "ArrowDown"', 'event.key === "ArrowUp"', 'event.key === "Home"', 'event.key === "End"', 'document.addEventListener("pointerdown", outside)', 'document.removeEventListener("pointerdown", outside)', 'shareToggle.current?.focus()', 'event.currentTarget.contains(event.relatedTarget)', '{!compact && <div className="engagement-share"']) assert.ok(source.includes(expected), expected);
+  const css = readFileSync(new URL("../src/components/project-engagement.css", import.meta.url), "utf8");
+  assert.ok(css.includes(".compact-engagement .card-actions { justify-content: flex-end; gap: 8px; }"));
+  assert.ok(css.includes("border-radius: 50%"));
+});
+
 test("share uses native API, clipboard fallback, and respects cancellation", async () => {
   const calls = [];
   const platform = { share: async (data) => calls.push(data), clipboard: { writeText: async (url) => calls.push(url) } };

@@ -13,6 +13,7 @@ export type IconName =
   | "chip"
   | "check"
   | "link"
+  | "share"
   | "menu"
   | "close"
   | "spark"
@@ -73,6 +74,7 @@ const paths: Record<IconName, React.ReactNode> = {
     </>
   ),
   check: <path d="m5 12 4 4L19 6" />,
+  share: <path d="m14 3 8 7-8 7v-4C8 13 4 15 2 21c0-10 5-15 12-15V3Z" />,
   link: (
     <>
       <path d="m10 14 4-4M8 16l-1 1a4 4 0 0 1-6-6l5-5a4 4 0 0 1 6 0M16 8l1-1a4 4 0 0 1 6 6l-5 5a4 4 0 0 1-6 0" />

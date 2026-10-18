@@ -19,7 +19,7 @@ export function projectMetadata(project: Pick<Project, "slug" | "title" | "highl
     twitter: { card: "summary", title: "Elephant Maker", description: "ตัวอย่างส่วนตัวสำหรับเจ้าของผลงาน", images: [] },
   };
   const url = new URL(`/projects/${encodeURIComponent(project.slug)}`, publicSiteUrl()).href;
-  const image = { url: `${url}/opengraph-image`, width: 1200, height: 630, alt: `${project.title} | Elephant Maker` };
+  const image = { url: `${url}/opengraph-image`, width: 1200, height: 630, type: "image/png", alt: `${project.title} | Elephant Maker` };
   const description = project.highlight ?? "";
   return {
     metadataBase: publicSiteUrl(),

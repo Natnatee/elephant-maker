@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Icon } from "./icons";
-import { shareProject, type Engagement } from "@/lib/project-engagement";
+import { type Engagement } from "@/lib/project-engagement";
 import "./project-engagement.css";
 
 const eventName = "elephant-maker:engagement";
@@ -30,6 +30,25 @@ function recordView(id: string) {
 export function ProjectEngagement({ id, title, compact = false }: { id: string; title: string; compact?: boolean }) {
   const [state, setState] = useState<Engagement | null>(null);
   const [busy, setBusy] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [shareUrl, setShareUrl] = useState("");
+  const shareId = useId();
+  const shareRoot = useRef<HTMLDivElement>(null);
+  const shareToggle = useRef<HTMLButtonElement>(null);
+  const shareMenu = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!shareOpen) return;
+    shareMenu.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    function outside(event: PointerEvent) {
+      if (!shareRoot.current?.contains(event.target as Node)) setShareOpen(false);
+    }
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, [shareOpen]);
+  function closeShare() {
+    setShareOpen(false);
+    shareToggle.current?.focus();
+  }
   const locked = useRef(false);
   const [message, setMessage] = useState("");
   const [login, setLogin] = useState(false);
@@ -65,20 +84,57 @@ export function ProjectEngagement({ id, title, compact = false }: { id: string; 
       }
     } finally { locked.current = false; setBusy(false); }
   }
-  async function share() {
+  async function copyLink() {
     try {
-      const url = new URL(window.location.href);
-      url.search = "";
-      url.hash = "";
-      setMessage(await shareProject(title, url.href));
-    } catch { setMessage("แชร์ไม่สำเร็จ กรุณาคัดลอกลิงก์จากแถบที่อยู่"); }
+      try {
+        await navigator.clipboard.writeText(shareUrl);
+      } catch {
+        const input = document.createElement("textarea");
+        input.value = shareUrl;
+        input.style.position = "fixed";
+        input.style.opacity = "0";
+        document.body.appendChild(input);
+        try {
+          input.select();
+          if (!document.execCommand("copy")) throw new Error("Copy failed");
+        } finally { input.remove(); }
+      }
+      setMessage("คัดลอกลิงก์แล้ว");
+    } catch { setMessage("คัดลอกไม่สำเร็จ กรุณาลองอีกครั้ง"); }
+    closeShare();
   }
   return <div className={compact ? "engagement compact-engagement" : "engagement"}>
     <div className={compact ? "card-actions" : "engagement-row"} aria-label="การมีส่วนร่วม">
       <button type="button" className="card-action card-like" aria-label={`ถูกใจ ${title}`} aria-pressed={state?.liked ?? false} disabled={!state || busy} onClick={() => react("like")}><Icon name="like" size={20} />{!compact && <span>ถูกใจ {state?.likes.toLocaleString("th-TH") ?? "—"}</span>}</button>
       {!compact && <span className="engagement-views" title="นับซ้ำได้หลัง 24 ชั่วโมงต่อเบราว์เซอร์"><Icon name="eye" size={20} /><span>ดู {state?.views.toLocaleString("th-TH") ?? "—"}</span></span>}
       <button type="button" className="card-action card-bookmark" aria-label={`${state?.bookmarked ? "ยกเลิกบันทึก" : "บันทึก"} ${title}`} aria-pressed={state?.bookmarked ?? false} disabled={!state || busy} onClick={() => react("bookmark")}><Icon name="bookmark" size={20} style={{ fill: state?.bookmarked ? "currentColor" : "none" }} />{!compact && <span>{state?.bookmarked ? "บันทึกแล้ว" : "บันทึก"}</span>}</button>
-      {!compact && <button type="button" className="card-action" onClick={share}><Icon name="link" size={20} /><span>แชร์</span></button>}
+      {!compact && <div className="engagement-share" ref={shareRoot} onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setShareOpen(false);
+      }} onKeyDown={(event) => {
+        if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); closeShare(); }
+      }}>
+        <button ref={shareToggle} type="button" className="card-action share-toggle" aria-label={`แชร์ ${title}`} aria-haspopup="menu" aria-expanded={shareOpen} aria-controls={shareOpen ? shareId : undefined} onClick={() => {
+          setShareUrl(new URL(`/projects/${encodeURIComponent(id)}`, window.location.origin).href);
+          setShareOpen((open) => !open);
+        }}><Icon name="share" size={20} /></button>
+        {shareOpen && <div ref={shareMenu} id={shareId} className="share-menu" role="menu" aria-label="แชร์ผลงาน" onKeyDown={(event) => {
+          const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+          const index = items.indexOf(document.activeElement as HTMLElement);
+          let next: number;
+          if (event.key === "ArrowDown") next = (index + 1) % items.length;
+          else if (event.key === "ArrowUp") next = (index - 1 + items.length) % items.length;
+          else if (event.key === "Home") next = 0;
+          else if (event.key === "End") next = items.length - 1;
+          else return;
+          event.preventDefault();
+          items[next]?.focus();
+        }}>
+          <a role="menuitem" href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`} target="_blank" rel="noopener noreferrer" onClick={closeShare}><span className="share-brand share-facebook" aria-hidden="true">f</span>Facebook</a>
+          <a role="menuitem" href={`https://twitter.com/intent/tweet?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(title)}`} target="_blank" rel="noopener noreferrer" onClick={closeShare}><span className="share-brand" aria-hidden="true">𝕏</span>X</a>
+          <a role="menuitem" href={`https://social-plugins.line.me/lineit/share?url=${encodeURIComponent(shareUrl)}`} target="_blank" rel="noopener noreferrer" onClick={closeShare}><span className="share-brand share-line" aria-hidden="true">LINE</span>LINE</a>
+          <button type="button" role="menuitem" onClick={copyLink}><Icon name="link" size={20} />Copy Link</button>
+        </div>}
+      </div>}
     </div>
     <div role="status" className="engagement-status">{message}{login && <> · <Link href={`/login?next=${encodeURIComponent(typeof window === "undefined" ? "/" : window.location.pathname)}`}>เข้าสู่ระบบ</Link></>}{!state && message && <> · <button type="button" onClick={() => setRetry((value) => value + 1)}>ลองใหม่</button></>}</div>
   </div>;

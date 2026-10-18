@@ -22,7 +22,10 @@ test("public metadata uses canonical production origin and highlight only", () =
   const previous = process.env.NEXT_PUBLIC_SITE_URL;
   process.env.NEXT_PUBLIC_SITE_URL = "https://maker.example/base?preview=1";
   try {
-    const result = metadata.projectMetadata(project);
+    const result = metadata.projectMetadata({ ...project, cover: "https://maker.example/portrait.jpg" });
+    assert.deepEqual(result.openGraph.images, [{ url: "https://maker.example/projects/example/opengraph-image", width: 1200, height: 630, type: "image/png", alt: `${project.title} | Elephant Maker` }]);
+    assert.deepEqual(result.twitter.images, result.openGraph.images);
+    assert.ok(!JSON.stringify(result).includes("portrait.jpg"));
     assert.equal(result.alternates.canonical, "https://maker.example/projects/example");
     assert.equal(result.openGraph.url, result.alternates.canonical);
     assert.equal(result.description, project.highlight);
@@ -42,6 +45,7 @@ test("preview metadata exposes no project title, highlight, summary or images", 
   assert.equal(result.robots.index, false);
   assert.equal(result.robots.noimageindex, true);
   assert.deepEqual(result.openGraph.images, []);
+  assert.deepEqual(result.twitter.images, []);
   assert.equal(result.alternates, undefined);
 });
 const video = load("../src/lib/video.ts");
@@ -50,7 +54,7 @@ const { ProjectDocument } = load("../src/components/project-document.tsx", {
   "./project-markdown": { ProjectMarkdown: ({ content }) => React.createElement("p", null, content) },
   "@/lib/submission-types": { projectAssetUrl: (id, asset) => `/api/projects/${id}/assets/${asset}` },
 });
-test("video rendering allowlists embeds, preserves order and provides safe source links", () => {
+test("video rendering allowlists embeds, preserves order and hides captions", () => {
   const html = renderToStaticMarkup(React.createElement(ProjectDocument, { projectId: "test", document: { assets: [], blocks: [
     { id: "text", type: "text", text: "Before video" },
     { id: "yt", type: "video", url: "https://youtu.be/dQw4w9WgXcQ" },
@@ -62,13 +66,23 @@ test("video rendering allowlists embeds, preserves order and provides safe sourc
   assert.match(html, /youtube-nocookie\.com\/embed\/dQw4w9WgXcQ/);
   assert.match(html, /sandbox="allow-scripts allow-same-origin allow-presentation"/);
   assert.match(html, /referrerPolicy="no-referrer"/);
-  assert.match(html, /ทุกคนที่มีลิงก์/);
-  assert.match(html, /rel="noopener noreferrer"/);
+  assert.ok(!html.includes("ทุกคนที่มีลิงก์"));
+  assert.ok(!html.includes("<figcaption"));
   assert.ok(!html.includes("javascript:"));
 });
 test("OG generates a real PNG with Thai title/highlight and never requests draft content", async () => {
   let requestedPreview;
-  const { default: image } = load("../src/app/projects/[slug]/opengraph-image.tsx", {
+  let rendered;
+  const { ImageResponse } = require("next/og");
+  function assertLandscape(bytes) {
+    assert.equal(bytes.subarray(1, 4).toString(), "PNG");
+    assert.equal(bytes.readUInt32BE(16), 1200);
+    assert.equal(bytes.readUInt32BE(20), 630);
+  }
+  const { default: image, size, contentType } = load("../src/app/projects/[slug]/opengraph-image.tsx", {
+    "next/og": { ImageResponse: class extends ImageResponse {
+      constructor(element, options) { super(element, options); rendered = element; }
+    } },
     "next/navigation": { notFound() { throw Error("NOT_FOUND"); } },
     "@/lib/data": { async getProjectBySlug(slug, preview) { requestedPreview = preview; return slug === "missing" ? undefined : project; } },
     "@/lib/project-metadata": metadata,
@@ -76,7 +90,14 @@ test("OG generates a real PNG with Thai title/highlight and never requests draft
   });
   const response = await image({ params: Promise.resolve({ slug: "example" }) });
   const bytes = Buffer.from(await response.arrayBuffer());
-  assert.equal(bytes.subarray(1, 4).toString(), "PNG");
+  assert.deepEqual(size, { width: 1200, height: 630 });
+  assert.equal(contentType, "image/png");
+  assert.match(response.headers.get("content-type"), /image\/png/);
+  assertLandscape(bytes);
+  const textOnly = renderToStaticMarkup(rendered);
+  assert.ok(textOnly.includes(project.title));
+  assert.ok(textOnly.includes(project.highlight));
+  assert.ok(!textOnly.includes(project.summary));
   assert.ok(bytes.length > 1000);
   assert.equal(requestedPreview, undefined);
   assert.match(response.headers.get("cache-control"), /no-store/);
@@ -85,19 +106,33 @@ test("OG generates a real PNG with Thai title/highlight and never requests draft
   process.env.NEXT_PUBLIC_SITE_URL = "https://maker.example";
   project.cover = "/api/projects/example/assets/cover";
   try {
+    const portrait = Buffer.from(await new ImageResponse(React.createElement("div", { style: { display: "flex", width: "100%", height: "100%", background: "red" } }), { width: 300, height: 900 }).arrayBuffer());
     globalThis.fetch = async (url, options) => {
       assert.equal(url.href, "https://maker.example/api/projects/example/assets/cover");
       assert.equal(options.headers, undefined, "must not forward owner cookies");
-      return new Response(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aD1sAAAAASUVORK5CYII=", "base64"), { headers: { "Content-Type": "image/png" } });
+      return new Response(portrait, { headers: { "Content-Type": "image/png" } });
     };
     const withCover = await image({ params: Promise.resolve({ slug: "example" }) });
-    assert.equal(Buffer.from(await withCover.arrayBuffer()).subarray(1, 4).toString(), "PNG");
+    assertLandscape(Buffer.from(await withCover.arrayBuffer()));
+    const coverMarkup = renderToStaticMarkup(rendered);
+    assert.match(coverMarkup, /width="1200" height="630"/);
+    assert.match(coverMarkup, /object-fit:cover/);
+    assert.match(coverMarkup, /object-position:center/);
+    assert.ok(!coverMarkup.includes(project.summary));
+    assert.equal(project.cover, "/api/projects/example/assets/cover");
+    assert.equal(portrait.readUInt32BE(16), 300);
+    assert.equal(portrait.readUInt32BE(20), 900);
     globalThis.fetch = async () => { throw Error("Cover unavailable"); };
     const withoutCover = await image({ params: Promise.resolve({ slug: "example" }) });
-    assert.equal(Buffer.from(await withoutCover.arrayBuffer()).subarray(1, 4).toString(), "PNG");
+    assertLandscape(Buffer.from(await withoutCover.arrayBuffer()));
+    project.highlight = undefined;
+    const noHighlight = await image({ params: Promise.resolve({ slug: "example" }) });
+    assertLandscape(Buffer.from(await noHighlight.arrayBuffer()));
+    assert.ok(!renderToStaticMarkup(rendered).includes(project.summary));
   } finally {
     globalThis.fetch = originalFetch;
     project.cover = "";
+    project.highlight = "ประหยัดน้ำ ใช้งานง่าย";
     if (originalSite === undefined) delete process.env.NEXT_PUBLIC_SITE_URL; else process.env.NEXT_PUBLIC_SITE_URL = originalSite;
   }
   await assert.rejects(image({ params: Promise.resolve({ slug: "missing" }) }), /NOT_FOUND/);

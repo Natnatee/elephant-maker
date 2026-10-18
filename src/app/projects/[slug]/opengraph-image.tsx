@@ -32,8 +32,14 @@ export default async function OpenGraphImage({ params }: { params: Promise<{ slu
     coverImage(project.cover),
   ]);
   return new ImageResponse(
-    <div style={{ display: "flex", width: "100%", height: "100%", background: palette.background, color: palette.foreground, fontFamily: "Noto Sans Thai", padding: 48, gap: 40 }}>
-      <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", width: cover ? 560 : 1104 }}>
+    <div style={{ display: "flex", position: "relative", width: "100%", height: "100%", overflow: "hidden", background: palette.background, color: cover ? "#fff" : palette.foreground, fontFamily: "Noto Sans Thai", padding: 48 }}>
+      {cover && <>
+        {/* Crop only the generated social image; leave the original asset untouched. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={cover} alt="" width={size.width} height={size.height} style={{ position: "absolute", top: 0, left: 0, objectFit: "cover", objectPosition: "center" }} />
+        <div style={{ display: "flex", position: "absolute", inset: 0, background: "rgba(0, 0, 0, 0.6)" }} />
+      </>}
+      <div style={{ display: "flex", position: "relative", flexDirection: "column", justifyContent: "space-between", width: 1104 }}>
         <div style={{ display: "flex", fontSize: 26, letterSpacing: 2, color: palette.accent }}>ELEPHANT MAKER</div>
         <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
           <div style={{ display: "flex", fontSize: project.title.length > 70 ? 38 : 48, lineHeight: 1.35, lineClamp: 4, overflow: "hidden", wordBreak: "break-word" }}>{project.title}</div>
@@ -41,10 +47,7 @@ export default async function OpenGraphImage({ params }: { params: Promise<{ slu
         </div>
         <div style={{ display: "flex", width: 80, height: 6, background: palette.accent }} />
       </div>
-      {cover && <div style={{ display: "flex", width: 504, height: 534, borderRadius: 24, overflow: "hidden" }}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={cover} alt="" width={504} height={534} style={{ objectFit: "cover" }} />
-      </div>}
+
     </div>,
     { ...size, fonts: [{ name: "Noto Sans Thai", data: font, weight: 400, style: "normal" }], headers: { "Cache-Control": "private, no-store" } },
   );
