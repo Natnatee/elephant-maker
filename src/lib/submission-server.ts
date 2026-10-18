@@ -35,13 +35,20 @@ export async function ensureOwnedProject(supabase: SubmissionClient, ownerId: st
 export async function loadSubmissionForEditor(projectId: string): Promise<SubmissionRecord | null> {
   if (!isProjectId(projectId)) return null;
   const { supabase, user } = await memberContext();
-  const { data: project, error } = await supabase.from("projects").select("id,status,content_data").eq("id", projectId).eq("owner_id", user.id).maybeSingle();
+  const { data: project, error } = await supabase.from("projects").select("id,status,content_data,title,summary,category").eq("id", projectId).eq("owner_id", user.id).maybeSingle();
   if (error) throw new SubmissionError("โหลดร่างไม่สำเร็จ", 503);
   if (!project) return null;
   const { data: draft, error: draftError } = await supabase.from("project_drafts").select("document,updated_at").eq("project_id", projectId).maybeSingle();
   if (draftError) throw new SubmissionError("โหลดร่างไม่สำเร็จ", 503);
-  const source = draft?.document ?? (project.content_data && typeof project.content_data === "object" && "version" in project.content_data ? project.content_data : emptySubmission(projectId));
-  return { document: validateSubmissionDocument(source), status: project.status, updatedAt: draft?.updated_at ?? null };
+  const hasContent = project.content_data && typeof project.content_data === "object" && "version" in project.content_data;
+  const source = draft?.document ?? (hasContent ? project.content_data : { ...emptySubmission(projectId), title: project.title ?? "", summary: project.summary ?? "", category: project.category ?? "", tags: project.category ? [project.category] : [] });
+  const document = validateSubmissionDocument(source);
+  if ((!draft && !hasContent) || (source && typeof source === "object" && !("tags" in source))) {
+    const { data: links, error: tagsError } = await supabase.from("project_tags").select("tags(name)").eq("project_id", projectId);
+    if (tagsError) throw new SubmissionError("โหลดแท็กไม่สำเร็จ", 503);
+    document.tags = [...new Set([...document.tags, ...links.flatMap(link => link.tags ? [link.tags.name] : [])])];
+  }
+  return { document, status: project.status, updatedAt: draft?.updated_at ?? null };
 }
 
 export async function validateStoredFirmware(supabase: SubmissionClient, path: string) {
@@ -67,6 +74,11 @@ export async function saveProjectSubmission(input: unknown, deploy: boolean, dis
   const document = validateSubmissionDocument(input, deploy);
   const { supabase, user } = await memberContext();
   await ensureOwnedProject(supabase, user.id, document.id);
+  if (input && typeof input === "object" && !("tags" in input)) {
+    const { data: links, error: tagsError } = await supabase.from("project_tags").select("tags(name)").eq("project_id", document.id);
+    if (tagsError) throw new SubmissionError("โหลดแท็กไม่สำเร็จ", 503);
+    document.tags = [...new Set([...document.tags, ...links.flatMap(link => link.tags ? [link.tags.name] : [])])];
+  }
   const { data: previousDraft, error: draftError } = await supabase.from("project_drafts").select("document").eq("project_id", document.id).maybeSingle();
   const { data: previousProject, error: projectError } = await supabase.from("projects").select("content_data").eq("id", document.id).eq("owner_id", user.id).single();
   if (draftError || projectError) throw new SubmissionError("อ่านข้อมูลไฟล์ก่อนบันทึกไม่สำเร็จ", 503);

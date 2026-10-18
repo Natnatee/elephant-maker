@@ -36,7 +36,7 @@ function firmwareDocument() {
 function harness(options = {}) {
   const state = {
     user: { id: ownerId }, project: { id: projectId, owner_id: ownerId, status: "draft", content_data: null },
-    draft: null, files: [], calls: [], rpcError: null, queryError: null,
+    draft: null, files: [], tags: [], calls: [], rpcError: null, queryError: null,
     invokeError: null, invokeData: undefined, cleanupThrows: false,
     queue: [], queueWriteError: null, queueReadError: null, filesReadError: null,
     info: { size: 16, contentType: "application/pdf" }, blob: new Blob([new Uint8Array(16)]),
@@ -89,7 +89,7 @@ function harness(options = {}) {
           assert.notEqual(table, "files", "user client must never insert file metadata");
           return { data: { ...query.inserted }, error: null };
         }
-        let rows = table === "projects" ? [state.project].filter(Boolean) : table === "project_drafts" ? (state.draft ? [{ project_id: projectId, ...state.draft }] : []) : table === "project_asset_cleanup_queue" ? state.queue : state.files;
+        let rows = table === "project_tags" ? state.tags : table === "projects" ? [state.project].filter(Boolean) : table === "project_drafts" ? (state.draft ? [{ project_id: projectId, ...state.draft }] : []) : table === "project_asset_cleanup_queue" ? state.queue : state.files;
         rows = rows.filter((row) => filters.every(([key, value]) => row[key] === value) && memberships.every(([key, values]) => values.includes(row[key])));
         if (table === "project_asset_cleanup_queue") rows = [...rows].sort((a, b) => a.file_id.localeCompare(b.file_id));
         if (query.window) rows = rows.slice(query.window[0], query.window[1] + 1);
@@ -181,6 +181,16 @@ test("POST authenticates, enforces ownership and sanitizes RPC/backend errors", 
   await assertFailure(http.submissionFailure(new Error("INTERNAL stack")), 503);
 });
 
+test("legacy editor and API Save retain category and existing relational tags", async () => {
+  const legacy = { ...types.emptySubmission(projectId), category: "ยานยนต์" };
+  delete legacy.tags;
+  const { server, state } = harness({ draft: { document: legacy, updated_at: null }, tags: [{ project_id: projectId, tags: { name: "ESP32" } }] });
+  assert.deepEqual((await server.loadSubmissionForEditor(projectId)).document.tags, ["ยานยนต์", "ESP32"]);
+  assert.deepEqual((await server.saveProjectSubmission(legacy, false)).document.tags, ["ยานยนต์", "ESP32"]);
+  await server.saveProjectSubmission({ ...legacy, tags: [] }, false);
+  assert.deepEqual(state.draft.document.tags, []);
+});
+
 test("POST Save and Deploy return actual records and invalidate only appropriate pages", async () => {
   const { routes, state } = harness();
   const document = types.emptySubmission(projectId);
@@ -189,7 +199,7 @@ test("POST Save and Deploy return actual records and invalidate only appropriate
   assert.deepEqual((await response.json()).document, document);
   assert.deepEqual(state.calls.filter(([action]) => action === "revalidate"), [["revalidate", "/account"]]);
   const image = { id: assetId, name: "cover.png", kind: "image", size: 16, mimeType: "image/png", path: `${ownerId}/${projectId}/${assetId}.png`, sha256: null };
-  const ready = { ...document, title: "ชื่อ", category: types.PROJECT_CATEGORIES[0], summary: "summary", highlight: "Highlight", coverId: assetId, assets: [image] };
+  const ready = { ...document, title: "ชื่อ", category: types.PROJECT_CATEGORIES[0], tags: [types.PROJECT_CATEGORIES[0]], summary: "summary", highlight: "Highlight", coverId: assetId, assets: [image] };
   response = await routes.save.POST(request(undefined, { document: ready, deploy: true }));
   assert.equal(response.status, 200);
   assert.equal((await response.json()).status, "published");
@@ -345,7 +355,7 @@ test("published firmware is public only through a valid deployed document; Save 
   const coverId = uuid(4);
   const cover = { id: coverId, name: "cover.png", kind: "image", size: 16, mimeType: "image/png", path: `${ownerId}/${projectId}/${coverId}.png`, sha256: null };
   state.project.status = "published";
-  state.project.content_data = { ...document, category: types.PROJECT_CATEGORIES[0], summary: "summary", highlight: "Highlight", coverId, assets: [...document.assets, cover] };
+  state.project.content_data = { ...document, category: types.PROJECT_CATEGORIES[0], tags: [types.PROJECT_CATEGORIES[0]], summary: "summary", highlight: "Highlight", coverId, assets: [...document.assets, cover] };
   state.user = null;
   assert.equal((await routes.firmware.GET(new Request(`${origin}/`), params())).status, 200);
   state.user = { id: ownerId };
@@ -376,7 +386,7 @@ test("Save snapshots previous draft/live assets and cleans only unprotected IDs 
 test("Deploy cleans former live assets even when the saved draft already removed them", async () => {
   const image = n => ({ id: uuid(n), name: `image-${n}.png`, path: `${ownerId}/${projectId}/${uuid(n)}.png`, size: 16, kind: "image", mimeType: "image/png", sha256: null });
   const old = image(10), current = image(11);
-  const saved = { ...types.emptySubmission(projectId), title: "Updated", category: "อิเล็กทรอนิกส์", summary: "Updated summary", highlight: "Highlight", coverId: current.id, assets: [current] };
+  const saved = { ...types.emptySubmission(projectId), title: "Updated", category: "อิเล็กทรอนิกส์", tags: ["อิเล็กทรอนิกส์"], summary: "Updated summary", highlight: "Highlight", coverId: current.id, assets: [current] };
   const live = { ...saved, title: "Live", coverId: old.id, assets: [old] };
   const { state, server } = harness({ project: { id: projectId, owner_id: ownerId, status: "published", content_data: live }, draft: { document: saved, updated_at: "2026-10-17T00:00:00Z" }, files: [{ id: old.id, project_id: projectId }] });
   await server.saveProjectSubmission(saved, true);

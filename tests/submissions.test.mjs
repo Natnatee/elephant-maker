@@ -30,7 +30,7 @@ function asset(n, name = "cover.png", kind = "image") {
 }
 function publishable() {
   const cover = asset(3);
-  return { ...types.emptySubmission(projectId), title: "ตัวอย่าง", category: types.PROJECT_CATEGORIES[0], summary: "รายละเอียด", highlight: "จุดเด่น", coverId: cover.id, assets: [cover] };
+  return { ...types.emptySubmission(projectId), title: "ตัวอย่าง", category: types.PROJECT_CATEGORIES[0], tags: [types.PROJECT_CATEGORIES[0]], summary: "รายละเอียด", highlight: "จุดเด่น", coverId: cover.id, assets: [cover] };
 }
 const rejects = (document, deploy = false) => assert.throws(() => validate(document, deploy));
 
@@ -64,15 +64,43 @@ test("video blocks preserve order, canonicalize source and distinguish empty Sav
   for (const change of [{ url: "https://evil.test/video" }, { url: null }, { embedUrl: "https://evil.test/" }, { assetId: uuid(3) }]) rejects({ ...publishable(), blocks: [{ ...video, ...change }] });
 });
 
-test("Save accepts an empty document; Deploy independently requires title, category, summary and cover", () => {
+test("Save accepts an empty document; Deploy independently requires title, tags, summary and cover", () => {
   assert.deepEqual(validate(types.emptySubmission(projectId)), types.emptySubmission(projectId));
   assert.deepEqual(validate(publishable(), true), publishable());
-  for (const [field, value] of [["title", "  "], ["category", ""], ["summary", "\n "], ["coverId", null]]) {
+  for (const [field, value] of [["title", "  "], ["tags", []], ["summary", "\n "], ["coverId", null]]) {
     const document = { ...publishable(), [field]: value };
     assert.doesNotThrow(() => validate(document));
     rejects(document, true);
   }
   assert.equal(validate({ ...publishable(), title: "  ชื่อ  " }).title, "ชื่อ");
+});
+
+test("gallery tags use OR, combine with search, reset to all and preserve sort without mutating input", () => {
+  const { filterProjects } = loadModule("../src/lib/project-filter.ts");
+  const projects = [
+    { title: "B", summary: "เครื่องมือ", ownerName: "Maker", tags: ["ยานยนต์"], publishedAt: "2026-01-01" },
+    { title: "A", summary: "เครื่องมือ", ownerName: "Maker", tags: ["smart-gauge", "อิเล็กทรอนิกส์"], publishedAt: "2026-02-01" },
+    { title: "C", summary: "สวน", ownerName: "Maker", tags: ["บ้านและสวน"] },
+  ];
+  assert.deepEqual(filterProjects(projects, ["ยานยนต์", "smart-gauge"], "", "newest").map(p => p.title), ["A", "B"]);
+  assert.deepEqual(filterProjects(projects, ["smart-gauge"], " maker ", "title").map(p => p.title), ["A"]);
+  assert.equal(filterProjects(projects, ["smart-gauge"], "สวน", "title").length, 0);
+  assert.equal(filterProjects(projects, [], "", "newest").length, 3);
+  assert.equal(filterProjects(projects, ["งานพิมพ์ 3D"], "", "title").length, 0);
+  assert.deepEqual(projects.map(p => p.title), ["B", "A", "C"]);
+});
+
+test("tags support multi-selection, legacy category fallback and explicit empty drafts", () => {
+  const legacy = publishable();
+  delete legacy.tags;
+  assert.deepEqual(validate(legacy).tags, [legacy.category]);
+  const multi = validate({ ...publishable(), tags: ["ยานยนต์", "smart-gauge"] }, true);
+  assert.deepEqual(multi.tags, ["ยานยนต์", "smart-gauge"]);
+  assert.deepEqual(validate({ ...legacy, tags: [] }).tags, []);
+  rejects({ ...legacy, tags: [] }, true);
+  const smartOnly = { ...publishable(), category: "", tags: ["smart-gauge"] };
+  assert.equal(validate(smartOnly, true).category, "อิเล็กทรอนิกส์");
+  for (const tags of [null, "smart-gauge", [null], [123], [""], [" smart-gauge"], ["x\nx"], ["a".repeat(101)], ["smart-gauge", "smart-gauge"], Array.from({ length: 101 }, (_, i) => `tag-${i}`)]) rejects({ ...legacy, tags });
 });
 
 test("materials preserve numeric data, discard empty rows and reject unsafe URLs or missing names", () => {

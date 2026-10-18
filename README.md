@@ -25,7 +25,7 @@ NEXT_PUBLIC_SITE_URL=http://localhost:3000
 
 ## หน้าเว็บและข้อมูลจริง
 
-- `/` — gallery อ่านงานเผยแพร่จาก Supabase ค้นหา/กรองโปรเจกต์ได้; ฐานข้อมูลว่างจะแสดง empty state ไม่เติมการ์ดตัวอย่าง
+- `/` — gallery อ่านงานเผยแพร่จาก Supabase ค้นหาและเลือกหลายแท็กแบบ OR (ตรงอย่างน้อยหนึ่งแท็ก); แถวแท็กเลื่อนแนวนอนได้ กด “ทั้งหมด” เพื่อล้างการเลือกแท็ก ส่วน “ล้างตัวกรองทั้งหมด” ล้างคำค้นด้วย ฐานข้อมูลว่างแสดง empty state ไม่เติมการ์ดตัวอย่าง
 - `/projects/{UUID}` — รายละเอียดงานเผยแพร่จาก Supabase
 - `/projects/{UUID}?preview=1` — ดูร่างที่บันทึกแล้ว เฉพาะเจ้าของที่ล็อกอิน
 - `/submit` — ฟอร์มฝากโปรเจกต์ ต้องล็อกอิน
@@ -38,7 +38,7 @@ NEXT_PUBLIC_SITE_URL=http://localhost:3000
 
 ## ฟอร์ม 5 ส่วน
 
-1. **Hero** — ชื่อ หมวด ภาพปก/ภาพประกอบ MCU firmware และไฟล์โมเดล
+1. **Hero** — ชื่อ Highlight แท็กหลายตัว ภาพปก/ภาพประกอบ MCU firmware และไฟล์โมเดล
 2. **Summary** — สรุปแบบ plain text
 3. **Materials** — ชื่อวัสดุ จำนวน ราคา และลิงก์
 4. **Content** — บล็อกข้อความ Markdown ภาพ และ PDF จัดลำดับได้
@@ -48,7 +48,9 @@ NEXT_PUBLIC_SITE_URL=http://localhost:3000
 
 - **Save** บันทึก `project_drafts` ส่วนตัว ข้อมูลยังไม่ครบได้ การแก้งานที่ live แล้วไม่ถอนเผยแพร่และไม่รั่วไปยังหน้าสาธารณะ
 - **Preview** บันทึกแล้วเปิด `/projects/{UUID}?preview=1` เฉพาะเจ้าของ
-- **Deploy** ตรวจข้อมูลและไฟล์ก่อน snapshot ร่างลง `projects.content_data` พร้อมวัสดุใน DB แบบ atomic แล้วเปิดงานเป็น public
+- **Deploy** ต้องมีแท็กอย่างน้อย 1 ตัว ตรวจข้อมูลและไฟล์ก่อน snapshot ร่างลง `projects.content_data` พร้อมวัสดุและ `project_tags` แบบ atomic แล้วเปิดงานเป็น public
+
+แท็กหลัก: `ยานยนต์`, `บ้านและสวน`, `งานพิมพ์ 3D`, `อิเล็กทรอนิกส์`, `smart-gauge` ไม่มีตัวเลือกหมวดหมู่/โหมดหรือ tag preview แล้ว เอกสารเก่าที่ไม่มี `tags` ยังอ่านหมวดเดิมเป็นแท็กได้ รายละเอียด compatibility และ migration อยู่ใน [Supabase README](supabase/README.md#multi-tags-compatibility)
 
 ### Upload และ firmware
 

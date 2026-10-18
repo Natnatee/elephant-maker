@@ -8,6 +8,19 @@ Migrations `20261017133142_project_submissions.sql`, `20261017140338_project_ass
 
 โปรเจกต์ใหม่ต้อง apply ทุกไฟล์ใน `supabase/migrations/` ตามลำดับชื่อ แต่ละ migration ใช้ transaction ห้ามลบตารางเดิมเพื่อหลบ error และ **ห้ามรัน fixtures ใน `supabase/tests/rls.sql` หรือ `supabase/tests/submissions.sql` บน production**
 
+## Multi-tags compatibility
+
+- Migration `20261018100000_submission_multi_tags.sql` **APPLIED REMOTE** (remote version `20261018023127`) เพิ่ม `smart-gauge` และ backfill หมวดเดิมเป็น `project_tags` แบบเพิ่มอย่างเดียว ไม่ลบแท็กเก่า ไม่แก้ `projects`/draft/published snapshots ตรวจ hash ก่อน–หลังตรงกัน (3 projects, 1 draft) ไม่มี test data บน remote
+- `SubmissionDocument.tags` เป็นรายการไม่ซ้ำ สูงสุด 100 แท็ก แท็กละ 1–100 ตัวอักษร ไม่มีช่องว่างหัวท้าย/control characters ฟอร์มเสนอ 5 แท็กหลักและคงแท็กเก่าที่เคยมีไว้ให้เลือก/เอาออกได้ ไม่จำกัด validation ไว้แค่ 5 ชื่อเพื่อไม่ทิ้ง taxonomy เก่า
+- เอกสาร version 1 ที่ **ไม่มี** `tags` อ่าน category เป็นแท็ก ส่วน `tags: []` เป็นการล้างจริง (Save ได้ แต่ Deploy ต้องมีอย่างน้อยหนึ่งแท็ก) ไม่มีการเดาแท็กจากชื่อโปรเจกต์
+- คอลัมน์/ฟิลด์ `category` คงอยู่เพื่อ compatibility ภายใน ไม่แสดงเป็นตัวเลือก UI กรณีมีแค่ `smart-gauge` ใช้ category เดิมหรือ fallback `อิเล็กทรอนิกส์` โดยไม่เพิ่ม fallback นั้นเข้าแท็ก
+- RPC `save_project_submission(uuid,jsonb,boolean)` signature เดิม; client เก่าที่ไม่ส่ง tags จะ merge หมวดกับ relational tags เดิมก่อนบันทึก ส่วน client ใหม่ส่ง tags เพื่อแทนชุดเดิมโดยตั้งใจ Save ไม่แก้ public links; Deploy ซิงก์ links ใน transaction เดียวผ่าน trigger-only function ไม่เปิด mutation grant ของ taxonomy ให้ member
+- Preview ใช้แท็กของ draft ไม่รวมแท็กจากฉบับเผยแพร่; gallery/related/details ใช้แท็ก ไม่ใช้ category เป็นเงื่อนไขกรองใหม่
+- Local schema regression (ไม่มี network/remote fixtures): `pnpm --package=@electric-sql/pglite --shell-mode dlx "node tests/schema-smoke.mjs --tags-only"` ครอบคลุม backfill ไม่เสียข้อมูล, multi-tag Save/Deploy, legacy RPC, invalid tags, isolation และ permissions
+- Full schema smoke เดิมยังติด fixture ใน `rls.sql` ที่ไม่มี Highlight ตาม migration ก่อนหน้า (`Deploy requires highlight`); targeted multi-tags suite ผ่าน ไม่ได้ลด validation เพื่อให้ fixture เก่าผ่าน
+
+Security advisor หลัง migration ไม่พบ finding ของ tag functions ใหม่ มีคำเตือนเดิมที่ไม่ได้แก้ในงานนี้: [engagement/feedback SECURITY DEFINER RPC](https://supabase.com/docs/guides/database/database-linter?lint=0029_authenticated_security_definer_function_executable), [anonymous engagement RPC](https://supabase.com/docs/guides/database/database-linter?lint=0028_anon_security_definer_function_executable), [view counter tables ไม่มี RLS policy](https://supabase.com/docs/guides/database/database-linter?lint=0008_rls_enabled_no_policy) และ [Leaked Password Protection ปิดอยู่](https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection) สิทธิ์ engagement/feedback คงเดิม ไม่เปลี่ยนตามงานแท็ก
+
 ## Auth deployment contract
 
 - สมัครด้วย **Name / Email / Password** ชื่อไทยและชื่อซ้ำได้ ไม่มี username Google ใช้ชื่อ provider โดยตรง ไม่ต้อง claim/setup ชื่อ Public profile ใช้ `/u/UUID` (`profiles.id`) ไม่ใช่อีเมล

@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { useRouter } from "next/navigation";
 import { saveSubmission, uploadSubmissionAsset } from "@/lib/submission-client";
-import { PROJECT_CATEGORIES, projectAssetUrl, type AssetKind, type ContactChannel, type SubmissionAsset, type SubmissionDocument, type SubmissionRecord } from "@/lib/submission-types";
+import { PROJECT_TAGS, projectAssetUrl, type AssetKind, type ContactChannel, type SubmissionAsset, type SubmissionDocument, type SubmissionRecord } from "@/lib/submission-types";
 import { parseVideoUrl } from "@/lib/video";
 import { ContactIcon } from "./contact-icon";
 import "./submit-form.css";
@@ -154,7 +154,7 @@ export default function SubmitForm({ initial }: { initial: SubmissionRecord }) {
         </div><div className="sf-details">
           <label>ชื่อโปรเจกต์<input value={document.title} onChange={event => update("title", event.target.value)} placeholder="คุณกำลังสร้างอะไร?" /></label>
           <label>Highlight <small>บังคับเฉพาะ Deploy · ไม่เกิน 120 ตัวอักษร</small><input maxLength={120} value={document.highlight ?? ""} onChange={event => update("highlight", event.target.value)} placeholder="จุดเด่นของโปรเจกต์ในหนึ่งประโยค" aria-describedby="sf-highlight-count" /></label><small id="sf-highlight-count">{(document.highlight ?? "").length}/120</small>
-          <label>หมวดหมู่<select value={document.category} onChange={event => update("category", event.target.value as SubmissionDocument["category"])}><option value="">เลือกหมวดหมู่</option>{PROJECT_CATEGORIES.map(category => <option key={category}>{category}</option>)}</select></label>
+          <fieldset className="sf-tags"><legend>แท็ก <small>เลือกได้หลายแท็ก · อย่างน้อย 1 แท็กก่อน Deploy</small></legend>{[...new Set([...PROJECT_TAGS, ...document.tags])].map(tag => <label key={tag}><input type="checkbox" checked={document.tags.includes(tag)} onChange={() => update("tags", document.tags.includes(tag) ? document.tags.filter(value => value !== tag) : [...document.tags, tag])} />{tag}</label>)}</fieldset>
           <div className="sf-asset-group"><h3>ไฟล์ MCU <small>ไม่บังคับ</small></h3><p className="sf-hint">ESP32-C3 SuperMini · รองรับเฉพาะ merged .bin</p>{document.firmwareId && fileRow(document.firmwareId, () => edit(current => ({ ...current, firmwareId: null, boardId: "" })))}{filePicker(document.firmwareId ? "เปลี่ยนไฟล์ .bin" : "＋ เพิ่มไฟล์ .bin", "firmware", "firmware")}<p className="sf-hint">อย่าใส่รหัสผ่านส่วนตัวในไฟล์</p></div>
           <div className="sf-asset-group"><h3>ไฟล์ 3D <small>ไม่บังคับ</small></h3><p className="sf-hint">.stl / .3mf / .zip</p>{document.modelIds.map(id => fileRow(id, () => update("modelIds", document.modelIds.filter(value => value !== id))))}{filePicker("＋ เพิ่มไฟล์ 3D", "model", "models", true)}</div>
         </div></div>

@@ -53,14 +53,14 @@ async function ProjectContent({ params, searchParams }: Props) {
   if (authError && authError.name !== "AuthSessionMissingError") throw authError;
   const hasFlash = Boolean(document?.firmwareId && document.boardId);
   const models = files.filter((file) => file.kind === "model" && file.url && document?.modelIds.includes(file.id));
-  const related = cards.filter((item) => item.id !== project.id).map((item) => ({ item, score: Number(item.category === project.category) * 2 + item.tags.filter((name) => tags.some((tag) => tag.name === name)).length })).sort((a, b) => b.score - a.score).slice(0, 3);
+  const related = cards.filter((item) => item.id !== project.id).map((item) => ({ item, score: item.tags.filter((name) => tags.some((tag) => tag.name === name)).length })).sort((a, b) => b.score - a.score).slice(0, 3);
   const currency = new Intl.NumberFormat("th-TH", { style: "currency", currency: "THB", maximumFractionDigits: 0 });
   return <>
     {preview && <p role="status" className="muted">ตัวอย่างฉบับที่บันทึกไว้ · เฉพาะเจ้าของผลงาน</p>}
     {user?.id === project.ownerId && <Link href={`/submit?id=${encodeURIComponent(project.id)}`} className="button secondary">แก้ไขผลงาน</Link>}
     <section className="panel project-detail-hero" aria-labelledby="project-title">
       {project.cover ? <ProjectGallery cover={project.cover} title={project.title} images={project.images} /> : <div className="empty-state">ยังไม่มีภาพผลงาน</div>}
-      <div className="project-hero-info"><p className="project-hero-category">{project.category}</p><h1 id="project-title">{project.title || "ผลงานที่ยังไม่ได้ตั้งชื่อ"}</h1>{project.highlight && <p className="project-highlight">{project.highlight}</p>}<div className="project-hero-meta"><span>{owner?.name || "Maker"}</span></div>
+      <div className="project-hero-info"><p className="project-hero-category">{tags.map(tag => tag.name).join(" · ")}</p><h1 id="project-title">{project.title || "ผลงานที่ยังไม่ได้ตั้งชื่อ"}</h1>{project.highlight && <p className="project-highlight">{project.highlight}</p>}<div className="project-hero-meta"><span>{owner?.name || "Maker"}</span></div>
         {(hasFlash || models.length > 0) && <div className="project-hero-buttons">
           {hasFlash && <ProjectFlash title={project.title} projectId={project.id} preview={preview} />}
           {models.length === 1 ? <a className="button primary" href={models[0].url!} download>Download 3D</a> : models.length > 1 ? <details className="project-model-downloads"><summary className="button primary">Download 3D</summary><ul>{models.map((file) => <li key={file.id}><a href={file.url!} download>{file.name}</a></li>)}</ul></details> : null}

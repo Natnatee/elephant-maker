@@ -4,33 +4,32 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import type { Project } from "@/lib/types";
-import { PROJECT_CATEGORIES } from "@/lib/submission-types";
+import { PROJECT_TAGS } from "@/lib/submission-types";
+import { filterProjects } from "@/lib/project-filter";
 import { Icon } from "./icons";
 import { ProjectCardActions } from "./project-card-actions";
 
 type CardProject = Project & { ownerName: string; tags: string[]; hasFlash: boolean; has3d: boolean };
 export function ProjectExplorer({ projects }: { projects: CardProject[] }) {
-  const [category, setCategory] = useState("ทั้งหมด");
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [search, setSearch] = useState("");
-  const [tag, setTag] = useState("");
+
   const [sort, setSort] = useState("newest");
-  const allTags = [...new Set(projects.flatMap((project) => project.tags))];
-  const results = useMemo(() => {
-    const term = search.trim().toLocaleLowerCase("th-TH");
-    return projects.filter((project) => (category === "ทั้งหมด" || project.category === category) && (!tag || project.tags.includes(tag)) && (!term || [project.title, project.summary, project.category, project.ownerName, ...project.tags].join(" ").toLocaleLowerCase("th-TH").includes(term))).sort((a, b) => sort === "title" ? a.title.localeCompare(b.title, "th") : (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""));
-  }, [projects, category, search, tag, sort]);
-  const filtered = Boolean(search || tag || category !== "ทั้งหมด");
-  function reset() { setSearch(""); setTag(""); setCategory("ทั้งหมด"); }
+
+  const results = useMemo(() => filterProjects(projects, selectedTags, search, sort), [projects, selectedTags, search, sort]);
+  const filtered = Boolean(search || selectedTags.length);
+  function reset() { setSearch(""); setSelectedTags([]); }
   return <section id="explore" className="gallery-explorer" aria-labelledby="explore-title">
     <div className="gallery-toolbar">
       <div className="search-box"><Icon name="search" size={23} /><label className="sr-only" htmlFor="project-search">ค้นหาโปรเจกต์</label><input id="project-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="ค้นหาผลงาน" />{search && <button className="clear-search" onClick={() => setSearch("")} aria-label="ล้างคำค้น"><Icon name="close" /></button>}</div>
+      <label className="sort-select"><span className="sr-only">เรียงโปรเจกต์</span><select value={sort} onChange={(event) => setSort(event.target.value)}><option value="newest">ใหม่ล่าสุด</option><option value="title">ชื่อผลงาน</option></select></label>
       <Link href="/submit" className="button primary upload-button"><Icon name="plus" />ฝากผลงาน</Link>
     </div>
-    <div className="category-tabs" role="group" aria-label="หมวดโปรเจกต์">{["ทั้งหมด", ...PROJECT_CATEGORIES].map((name) => <button key={name} className={`category-tab${category === name ? " selected" : ""}`} aria-pressed={category === name} onClick={() => setCategory(name)}>{name}</button>)}</div>
-    <div className="gallery-heading"><h1 id="explore-title">{category === "ทั้งหมด" ? "โปรเจกต์ทั้งหมด" : category}</h1><div className="gallery-controls">
-      {!!allTags.length && <label className="sort-select"><span className="sr-only">กรองแท็ก</span><select value={tag} onChange={(event) => setTag(event.target.value)}><option value="">ทุกแท็ก</option>{allTags.map((name) => <option key={name}>{name}</option>)}</select></label>}
-      <label className="sort-select"><span className="sr-only">เรียงโปรเจกต์</span><select value={sort} onChange={(event) => setSort(event.target.value)}><option value="newest">ใหม่ล่าสุด</option><option value="title">ชื่อผลงาน</option></select></label>
-    </div></div>
+    <div className="category-tabs" role="group" aria-label="กรองแท็ก เลือกได้หลายแท็ก">
+      <button type="button" className={`category-tab${!selectedTags.length ? " selected" : ""}`} aria-pressed={!selectedTags.length} onClick={() => setSelectedTags([])}>ทั้งหมด</button>
+      {PROJECT_TAGS.map(name => <button type="button" key={name} className={`category-tab${selectedTags.includes(name) ? " selected" : ""}`} aria-pressed={selectedTags.includes(name)} onClick={() => setSelectedTags(current => current.includes(name) ? current.filter(tag => tag !== name) : [...current, name])}>{name}</button>)}
+    </div>
+    <h1 id="explore-title" className="sr-only">โปรเจกต์ทั้งหมด</h1>
     <div className="results-heading"><p role="status" aria-live="polite">พบ {results.length} โปรเจกต์</p>{filtered && <button className="text-button" onClick={reset}>ล้างตัวกรองทั้งหมด</button>}</div>
     {results.length ? <div className="project-grid">{results.map((project, index) => <article className="project-card" key={project.id}>
       <Link href={`/projects/${project.slug}`} className="project-card-link"><div className="card-image">{project.cover ? <Image src={project.cover} alt={project.title} fill sizes="(max-width: 599px) 100vw, (max-width: 1023px) 50vw, 25vw" unoptimized loading={index < 4 ? "eager" : "lazy"} className="object-cover" /> : <span className="muted">ยังไม่มีภาพปก</span>}{(project.hasFlash || project.has3d) && <div className="card-capabilities">{project.hasFlash && <span>Flash</span>}{project.has3d && <span>3D</span>}</div>}</div><div className="card-body"><h2 title={project.title}>{project.title}</h2></div></Link>

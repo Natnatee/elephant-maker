@@ -38,7 +38,7 @@ export function uploadSpec(name: unknown, kind: unknown, size: unknown) {
 
 export function validateSubmissionDocument(input: unknown, deploy = false): SubmissionDocument {
   if (!object(input) || new TextEncoder().encode(JSON.stringify(input)).length > 1048576) fail();
-  keys(input, ["version", "id", "title", "category", "summary", "highlight", "coverId", "galleryIds", "firmwareId", "boardId", "modelIds", "assets", "materials", "blocks", "contacts"]);
+  keys(input, ["version", "id", "title", "category", "tags", "summary", "highlight", "coverId", "galleryIds", "firmwareId", "boardId", "modelIds", "assets", "materials", "blocks", "contacts"]);
   if (input.version !== 1) fail();
   const projectId = id(input.id);
   const assets: SubmissionAsset[] = list(input.assets).map(value => {
@@ -111,8 +111,16 @@ export function validateSubmissionDocument(input: unknown, deploy = false): Subm
   const highlight = text(input.highlight === undefined ? "" : input.highlight, 120).trim();
   if (/[\r\n\u2028\u2029]/.test(highlight)) fail("Highlight ต้องเป็นข้อความสั้นบรรทัดเดียว");
   if (deploy && !highlight) fail("กรุณาใส่ Highlight ไม่เกิน 120 ตัวอักษรก่อน Deploy");
-  const category = input.category;
-  if (category !== "" && !PROJECT_CATEGORIES.some(value => value === category)) fail();
-  if (deploy && (!title || !summary || !category || !coverId)) fail("กรุณาใส่ชื่อ หมวดหมู่ Summary และรูปปกก่อน Deploy");
-  return { version: 1, id: projectId, title, category: category as SubmissionDocument["category"], summary, highlight, coverId, galleryIds, firmwareId, boardId: firmwareId ? "esp32-c3-supermini" : "", modelIds, assets: assets.filter(asset => used.has(asset.id)), materials, blocks, contacts };
+  const legacyCategory = input.category === undefined ? "" : input.category;
+  if (legacyCategory !== "" && !PROJECT_CATEGORIES.some(value => value === legacyCategory)) fail();
+  // Only absent tags imply a legacy document; an explicit empty list must stay empty.
+  const tags = input.tags === undefined ? (legacyCategory ? [legacyCategory as string] : []) : list(input.tags).map(value => {
+    const tag = text(value, 100);
+    if (!tag.trim() || tag !== tag.trim() || /[\u0000-\u001f\u007f\u2028\u2029]/.test(tag)) fail("แท็กไม่ถูกต้อง");
+    return tag;
+  });
+  if (new Set(tags).size !== tags.length) fail("แท็กซ้ำ");
+  const category = PROJECT_CATEGORIES.find(value => tags.includes(value)) ?? (legacyCategory || (tags.length ? "อิเล็กทรอนิกส์" : ""));
+  if (deploy && (!title || !summary || !tags.length || !coverId)) fail("กรุณาใส่ชื่อ แท็ก Summary และรูปปกก่อน Deploy");
+  return { version: 1, id: projectId, title, category: category as SubmissionDocument["category"], tags, summary, highlight, coverId, galleryIds, firmwareId, boardId: firmwareId ? "esp32-c3-supermini" : "", modelIds, assets: assets.filter(asset => used.has(asset.id)), materials, blocks, contacts };
 }

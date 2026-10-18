@@ -94,8 +94,9 @@ export async function getProjectDetails(id: string, preview = false): Promise<(P
     url: file.storage_path ? projectAssetUrl(id, file.id, true) : null, sizeBytes: file.size_bytes, mimeType: file.mime_type,
     license: file.license, sha256: file.sha256, isDemo: false,
   }));
+  const displayTags = [...new Set([...(content?.tags ?? [project.category]), ...(!preview || !content ? tags.map(tag => tag.name) : [])])].map(name => tags.find(tag => tag.name === name) ?? { id: name, name, slug: name });
   return {
-    project, owner, tags, files,
+    project, owner, tags: displayTags, files,
     materials: content ? content.materials.map((item) => ({ id: item.id, projectId: id, name: item.name, quantity: item.quantity, unit: "", estimatedCost: item.price, url: item.url })) : (materialResult.data ?? []).map((item) => ({ id: item.id, projectId: id, name: item.name, quantity: item.quantity, unit: item.unit, estimatedCost: item.estimated_cost, url: item.url ?? undefined, note: item.note ?? undefined })),
     steps: (stepResult.data ?? []).map((step) => ({ id: step.id, projectId: id, order: step.order, title: step.title, description: step.description, safetyNote: step.safety_note ?? undefined })),
     firmwareReleases: (releases.data ?? []).map((release) => ({ id: release.id, projectId: id, version: release.version, chip: release.chip, board: release.board, license: release.license, notes: release.notes, isDemo: false, parts: (parts.data ?? []).filter((part) => part.release_id === release.id).map((part) => ({ id: part.id, releaseId: release.id, fileId: part.file_id, offset: part.offset, file: files.find((file) => file.id === part.file_id) })) })),
@@ -115,6 +116,6 @@ export async function getProjectCards(): Promise<(Project & { ownerName: string;
   const owners = new Map(profiles.data.map((profile) => [profile.id, profile.name]));
   return projects.map((project) => {
     const content = (project as ContentProject).content;
-    return { ...project, ownerName: owners.get(project.ownerId) || "Maker", tags: tags.data.flatMap((row) => row.project_id === project.id && row.tags ? [row.tags.name] : []), hasFlash: Boolean(content?.firmwareId && content.boardId), has3d: Boolean(content?.modelIds.some((id) => content.assets.some((asset) => asset.id === id && asset.kind === "model"))) };
+    return { ...project, ownerName: owners.get(project.ownerId) || "Maker", tags: [...new Set([...(content?.tags ?? [project.category]), ...tags.data.flatMap((row) => row.project_id === project.id && row.tags ? [row.tags.name] : [])])], hasFlash: Boolean(content?.firmwareId && content.boardId), has3d: Boolean(content?.modelIds.some((id) => content.assets.some((asset) => asset.id === id && asset.kind === "model"))) };
   });
 }

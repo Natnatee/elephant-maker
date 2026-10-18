@@ -309,6 +309,10 @@ export type Database = {
         Args: { p_project_id: string; p_document: Json; p_deploy?: boolean };
         Returns: undefined;
       };
+      normalize_submission_tags: {
+        Args: { d: Json };
+        Returns: Json;
+      };
       validate_submission: {
         Args: { p_project_id: string; d: Json; deploy: boolean };
         Returns: undefined;

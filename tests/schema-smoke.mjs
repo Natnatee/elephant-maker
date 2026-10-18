@@ -82,10 +82,24 @@ try {
   phase = "supabase/migrations/*.sql";
   let legacySnapshot;
   let usernameSnapshot;
+  let projectSnapshot;
   for (const name of migrationFiles) {
     phase = `migration: ${name}`;
 
+    if (name.endsWith("submission_multi_tags.sql")) {
+      await db.exec(`
+        insert into public.projects(id,slug,title,category,owner_id) values ('55555555-5555-4555-8555-555555555556','legacy-tags','Legacy','ยานยนต์','55555555-5555-4555-8555-555555555555');
+        insert into public.project_drafts(project_id,document) values ('55555555-5555-4555-8555-555555555556','{"version":1,"category":"ยานยนต์"}');
+        insert into public.project_tags(project_id,tag_id) select '55555555-5555-4555-8555-555555555556',id from public.tags where name='ESP32';
+      `);
+      projectSnapshot = (await db.query("select to_jsonb(p) as project, d.document from public.projects p join public.project_drafts d on d.project_id=p.id where p.slug='legacy-tags'")).rows;
+    }
     await db.exec(await readFile(new URL(name, migrationDirectory), "utf8"));
+    if (name.endsWith("submission_multi_tags.sql")) {
+      assert.deepEqual((await db.query("select to_jsonb(p) as project, d.document from public.projects p join public.project_drafts d on d.project_id=p.id where p.slug='legacy-tags'")).rows, projectSnapshot, "tag migration leaves project and draft snapshots unchanged");
+      assert.deepEqual((await db.query("select t.name from public.project_tags pt join public.tags t on t.id=pt.tag_id where pt.project_id='55555555-5555-4555-8555-555555555556' order by t.name")).rows.map(row => row.name).sort(), ["ESP32", "ยานยนต์"].sort(), "legacy category added without losing existing tag");
+      console.log("PASS: category backfill preserves existing tags, project fields and draft snapshots.");
+    }
     if (!legacySnapshot) {
       await db.exec(`
         insert into auth.users(id, raw_user_meta_data)
@@ -140,6 +154,11 @@ try {
     return counts;
   }
   const baseline = await snapshot();
+  phase = "supabase/tests/multi-tags.sql";
+  await db.exec(await readFile(new URL("../supabase/tests/multi-tags.sql", import.meta.url), "utf8"));
+  assert.deepEqual(await snapshot(), baseline, "multi-tag fixtures rolled back");
+  console.log("PASS: multi-tag Save/Deploy, legacy RPC compatibility, validation, isolation and permissions.");
+  if (!process.argv.includes("--tags-only")) {
   phase = "supabase/tests/rls.sql";
   await db.exec(tests);
   assert.deepEqual(await snapshot(), baseline, "RLS fixtures rolled back");
@@ -151,6 +170,7 @@ try {
   phase = "supabase/tests/asset-hardening.sql";
   await db.exec(await readFile(new URL("../supabase/tests/asset-hardening.sql", import.meta.url), "utf8"));
   console.log("PASS: final-schema asset hardening (service-only RPCs, immutable metadata/objects, retirement race protection, durable cleanup queue/marker and 100-file cap).");
+  }
   phase = "rollback read check";
   const { rows: role } = await db.query(
     "select current_user = session_user as reset",

@@ -1,4 +1,5 @@
 export const PROJECT_CATEGORIES = ["ยานยนต์", "บ้านและสวน", "งานพิมพ์ 3D", "อิเล็กทรอนิกส์"] as const;
+export const PROJECT_TAGS = [...PROJECT_CATEGORIES, "smart-gauge"] as const;
 export type ProjectCategory = typeof PROJECT_CATEGORIES[number];
 export type AssetKind = "image" | "firmware" | "model" | "document";
 export type ContactChannel = "line" | "email" | "facebook" | "phone" | "github";
@@ -19,6 +20,7 @@ export type SubmissionDocument = {
   id: string;
   title: string;
   category: ProjectCategory | "";
+  tags: string[];
   summary: string;
   highlight: string;
   coverId: string | null;
@@ -34,7 +36,7 @@ export type SubmissionDocument = {
 export type SubmissionRecord = { document: SubmissionDocument; status: "draft" | "published"; updatedAt: string | null };
 
 export function emptySubmission(id: string): SubmissionDocument {
-  return { version: 1, id, title: "", category: "", summary: "", highlight: "", coverId: null, galleryIds: [], firmwareId: null, boardId: "", modelIds: [], assets: [], materials: [], blocks: [], contacts: [] };
+  return { version: 1, id, title: "", category: "", tags: [], summary: "", highlight: "", coverId: null, galleryIds: [], firmwareId: null, boardId: "", modelIds: [], assets: [], materials: [], blocks: [], contacts: [] };
 }
 
 export function projectAssetUrl(projectId: string, assetId: string, download = false): string {
