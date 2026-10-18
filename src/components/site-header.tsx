@@ -10,6 +10,7 @@ const navigation = [
   { href: "/#explore", label: "สำรวจโปรเจกต์", icon: "cube" },
 
   { href: "/submit", label: "ฝากผลงาน", icon: "plus" },
+  { href: "/feedback", label: "ฝากถึงผู้พัฒนา", icon: "chat" },
   { href: "/submit/firmware-guide", label: "คู่มือเฟิร์มแวร์", icon: "chip" },
 ] as const;
 

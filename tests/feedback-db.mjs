@@ -1,0 +1,64 @@
+// Isolated PostgreSQL only: no remote users, messages, or fixtures are created.
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { delimiter, resolve } from "node:path";
+const packagePath = (process.env.PATH ?? "").split(delimiter).map(entry => resolve(entry, "../@electric-sql/pglite/package.json")).find(existsSync);
+if (!packagePath) throw Error('Run pnpm --package=@electric-sql/pglite --shell-mode dlx "node tests/feedback-db.mjs"');
+const { PGlite } = createRequire(packagePath)("@electric-sql/pglite");
+const db = new PGlite();
+const user = "11111111-1111-4111-8111-111111111111";
+const other = "22222222-2222-4222-8222-222222222222";
+async function identity(role, id = "") {
+  await db.exec("reset role");
+  await db.query("select set_config('request.jwt.claim.sub', $1, false)", [id]);
+  await db.exec(`set role ${role}`);
+}
+try {
+  await db.exec(`create role anon; create role authenticated; create schema auth;
+    create table auth.users(id uuid primary key);
+    create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+    grant usage on schema auth to anon, authenticated;
+    create table public.profiles(id uuid primary key references auth.users(id), name text not null);
+    alter table public.profiles enable row level security;
+    create policy profiles_read on public.profiles for select to anon, authenticated using(true);
+    grant select on public.profiles to anon, authenticated;
+    insert into auth.users values('${user}'),('${other}');
+    insert into public.profiles values('${user}','ชื่อจริง'),('${other}','อีกคน');`);
+  await db.exec(readFileSync(new URL("../supabase/migrations/20261018014153_developer_feedback.sql", import.meta.url), "utf8"));
+  await identity("anon");
+  assert.deepEqual((await db.query("select public.feedback_feed() as feed")).rows[0].feed, []);
+  await assert.rejects(db.exec("insert into public.feedback_messages(body) values('no')"), { code: "42501" });
+  await assert.rejects(db.exec("select public.feedback_toggle_like(1)"), { code: "42501" });
+  await identity("authenticated", user);
+  await db.exec("insert into public.feedback_messages(body) values('ข้อความจริง')");
+  await assert.rejects(db.exec(`insert into public.feedback_messages(body,author_id) values('spoof','${other}')`), { code: "42501" });
+  await assert.rejects(db.exec("insert into public.feedback_messages(body) values(E' \n\t')"), { code: "23514" });
+  await assert.rejects(db.exec("insert into public.feedback_messages(body) values(repeat('x',2001))"), { code: "23514" });
+  await assert.rejects(db.exec("update public.feedback_messages set body='changed'"), { code: "42501" });
+  await assert.rejects(db.exec("delete from public.feedback_messages"), { code: "42501" });
+  await assert.rejects(db.exec(`insert into public.feedback_likes values(1,'${other}')`), { code: "42501" });
+  const toggle = async () => (await db.query("select public.feedback_toggle_like(1) as result")).rows[0].result;
+  assert.deepEqual(await toggle(), { liked: true, likes: 1 });
+  assert.deepEqual(await toggle(), { liked: false, likes: 0 });
+  await toggle();
+  await identity("authenticated", other);
+  assert.deepEqual(await toggle(), { liked: true, likes: 2 });
+  await assert.rejects(db.exec("select public.feedback_toggle_like(9999)"), { code: "P0002" });
+  await identity("authenticated");
+  await assert.rejects(toggle(), { code: "42501" });
+  await identity("anon");
+  const feed = (await db.query("select public.feedback_feed() as feed")).rows[0].feed;
+  assert.equal(feed[0].author_name, "ชื่อจริง");
+  assert.equal(feed[0].likes, 2);
+  assert.equal(feed[0].liked, false);
+  await identity("authenticated", user);
+  await db.exec("insert into public.feedback_messages(body) select 'pagination ' || n from generate_series(1,60) n");
+  const latest = (await db.query("select public.feedback_feed() as feed")).rows[0].feed;
+  assert.equal(latest.length, 51);
+  assert.equal(latest.at(-1).body, "pagination 60");
+  assert.ok(latest.every((item, index) => index === 0 || BigInt(item.id) > BigInt(latest[index - 1].id)));
+  const older = (await db.query("select public.feedback_feed($1) as feed", [latest[1].id])).rows[0].feed;
+  assert.equal(older.at(-1).id, String(Number(latest[1].id) - 1));
+  console.log("PASS feedback PostgreSQL: RLS, grants, spoof prevention, validation, two-user toggles, real profile join, cursor pagination");
+} finally { await db.close(); }

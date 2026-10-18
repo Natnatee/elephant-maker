@@ -128,6 +128,7 @@ type Part = {
 export type Database = {
   public: {
     Tables: {
+      feedback_messages: Table<{ id: number; author_id: string; body: string; created_at: string }, "body", [], "body">;
       project_reactions: Table<
         { project_id: string; user_id: string; kind: "like" | "bookmark" },
         "project_id" | "user_id" | "kind",
@@ -290,6 +291,8 @@ export type Database = {
     };
     Views: { [_ in never]: never };
     Functions: {
+      feedback_feed: { Args: { p_before?: string }; Returns: Json };
+      feedback_toggle_like: { Args: { p_message_id: string }; Returns: Json };
       project_engagement: {
         Args: { p_project_id: string; p_action?: string; p_active?: boolean; p_visitor?: string };
         Returns: Json;

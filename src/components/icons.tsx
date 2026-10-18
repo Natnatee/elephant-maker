@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 
 export type IconName =
+  | "chat"
   | "arrow"
   | "search"
   | "plus"
@@ -21,6 +22,7 @@ export type IconName =
   | "bookmark"
   | "logout";
 const paths: Record<IconName, React.ReactNode> = {
+  chat: <path d="M21 11a8 8 0 0 1-8 8H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v4ZM7 8h10M7 12h7" />,
   logout: <path d="M9 4H4v16h5M13 8l4 4-4 4M8 12h13" />,
   arrow: (
     <>
