@@ -3,10 +3,15 @@ import type { Project } from "./types";
 
 /** Never derive public canonicals from the incoming host or a preview deployment. */
 export function publicSiteUrl(): URL {
-  const configured = process.env.NEXT_PUBLIC_SITE_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : undefined);
+  let configured = process.env.NEXT_PUBLIC_SITE_URL;
+  const production = process.env.NODE_ENV === "production";
+  const isLoopback = (url: URL) => url.hostname === "localhost" || url.hostname.endsWith(".localhost") || url.hostname === "[::1]" || /^127\./.test(url.hostname);
+  // A copied development env must not make social crawlers request their own localhost.
+  if (configured && production && isLoopback(new URL(configured))) configured = undefined;
+  configured ||= process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : undefined;
   if (!configured && process.env.NODE_ENV === "production") throw new Error("Set NEXT_PUBLIC_SITE_URL to the public production URL");
   const url = new URL(configured || "http://localhost:3000");
-  if (!/^https?:$/.test(url.protocol) || url.username || url.password) throw new Error("Invalid public site URL");
+  if (!/^https?:$/.test(url.protocol) || url.username || url.password || (production && isLoopback(url))) throw new Error("Invalid public site URL");
   return new URL(url.origin);
 }
 

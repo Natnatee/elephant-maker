@@ -39,6 +39,30 @@ test("public metadata uses canonical production origin and highlight only", () =
     }
   } finally { if (previous === undefined) delete process.env.NEXT_PUBLIC_SITE_URL; else process.env.NEXT_PUBLIC_SITE_URL = previous; }
 });
+test("production metadata never advertises a loopback origin", () => {
+  const keys = ["NODE_ENV", "NEXT_PUBLIC_SITE_URL", "VERCEL_PROJECT_PRODUCTION_URL"];
+  const previous = keys.map((key) => process.env[key]);
+  try {
+    process.env.NODE_ENV = "production";
+    process.env.VERCEL_PROJECT_PRODUCTION_URL = "elephant-maker.vercel.app";
+    for (const origin of ["http://localhost:3000", "http://127.0.0.1:3000", "http://[::1]:3000", "http://dev.localhost:3000"]) {
+      process.env.NEXT_PUBLIC_SITE_URL = origin;
+      const result = metadata.projectMetadata(project);
+      assert.equal(result.metadataBase.href, "https://elephant-maker.vercel.app/");
+      assert.equal(result.openGraph.images[0].url, "https://elephant-maker.vercel.app/projects/example/opengraph-image");
+      assert.equal(result.openGraph.url, result.alternates.canonical);
+    }
+    process.env.NEXT_PUBLIC_SITE_URL = "https://maker.example";
+    assert.equal(metadata.publicSiteUrl().origin, "https://maker.example");
+    process.env.NEXT_PUBLIC_SITE_URL = "http://localhost:3000";
+    delete process.env.VERCEL_PROJECT_PRODUCTION_URL;
+    assert.throws(() => metadata.publicSiteUrl(), /Set NEXT_PUBLIC_SITE_URL/);
+    process.env.NODE_ENV = "development";
+    assert.equal(metadata.publicSiteUrl().origin, "http://localhost:3000");
+  } finally {
+    keys.forEach((key, index) => { if (previous[index] === undefined) delete process.env[key]; else process.env[key] = previous[index]; });
+  }
+});
 test("preview metadata exposes no project title, highlight, summary or images", () => {
   const result = metadata.projectMetadata(project, true);
   for (const secret of [project.title, project.highlight, project.summary]) assert.ok(!JSON.stringify(result).includes(secret));

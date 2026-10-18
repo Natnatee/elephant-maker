@@ -1,12 +1,11 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { SiteHeader } from "@/components/site-header";
+import { publicSiteUrl } from "@/lib/project-metadata";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  metadataBase: new URL(
-    process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000",
-  ),
+  metadataBase: publicSiteUrl(),
   title: {
     default: "Elephant Maker — ไอเดียทำเอง ใช้แก้ปัญหาได้จริง",
     template: "%s | Elephant Maker",
