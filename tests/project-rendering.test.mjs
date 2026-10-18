@@ -94,7 +94,7 @@ test("video rendering allowlists embeds, preserves order and hides captions", ()
   assert.ok(!html.includes("<figcaption"));
   assert.ok(!html.includes("javascript:"));
 });
-test("OG generates a real PNG with Thai title/highlight and never requests draft content", async () => {
+test("OG generates only a centered cover or neutral PNG and never requests draft content", async () => {
   let requestedPreview;
   let rendered;
   const { ImageResponse } = require("next/og");
@@ -119,9 +119,18 @@ test("OG generates a real PNG with Thai title/highlight and never requests draft
   assert.match(response.headers.get("content-type"), /image\/png/);
   assertLandscape(bytes);
   const textOnly = renderToStaticMarkup(rendered);
-  assert.ok(textOnly.includes(project.title));
-  assert.ok(textOnly.includes(project.highlight));
-  assert.ok(!textOnly.includes(project.summary));
+  function assertNoText() {
+    const markup = renderToStaticMarkup(rendered);
+    assert.equal(markup.replace(/<[^>]*>/g, ""), "");
+    for (const text of [project.title, project.highlight, project.summary, "ELEPHANT MAKER"]) {
+      if (text) assert.ok(!markup.includes(text));
+    }
+    assert.doesNotMatch(markup, /gradient|rgba|padding|border/);
+    return markup;
+  }
+  assertNoText();
+  assert.doesNotMatch(textOnly, /<img/);
+  assert.match(textOnly, /background:#e5e7eb/);
   assert.ok(bytes.length > 1000);
   assert.equal(requestedPreview, undefined);
   assert.match(response.headers.get("cache-control"), /no-store/);
@@ -138,7 +147,9 @@ test("OG generates a real PNG with Thai title/highlight and never requests draft
     };
     const withCover = await image({ params: Promise.resolve({ slug: "example" }) });
     assertLandscape(Buffer.from(await withCover.arrayBuffer()));
-    const coverMarkup = renderToStaticMarkup(rendered);
+    const coverMarkup = assertNoText();
+    assert.equal((coverMarkup.match(/<div/g) || []).length, 1);
+    assert.equal((coverMarkup.match(/<img/g) || []).length, 1);
     assert.match(coverMarkup, /width="1200" height="630"/);
     assert.match(coverMarkup, /object-fit:cover/);
     assert.match(coverMarkup, /object-position:center/);
@@ -149,6 +160,18 @@ test("OG generates a real PNG with Thai title/highlight and never requests draft
     globalThis.fetch = async () => { throw Error("Cover unavailable"); };
     const withoutCover = await image({ params: Promise.resolve({ slug: "example" }) });
     assertLandscape(Buffer.from(await withoutCover.arrayBuffer()));
+    assert.doesNotMatch(assertNoText(), /<img/);
+    for (const response of [
+      new Response("denied", { status: 403, headers: { "Content-Type": "image/png" } }),
+      new Response("not an image", { headers: { "Content-Type": "text/html" } }),
+      new Response("corrupt image", { headers: { "Content-Type": "image/png" } }),
+    ]) {
+      globalThis.fetch = async () => response;
+      const fallback = await image({ params: Promise.resolve({ slug: "example" }) });
+      assertLandscape(Buffer.from(await fallback.arrayBuffer()));
+      assert.doesNotMatch(assertNoText(), /<img/);
+    }
+    globalThis.fetch = async () => { throw Error("Cover unavailable"); };
     project.highlight = undefined;
     const noHighlight = await image({ params: Promise.resolve({ slug: "example" }) });
     assertLandscape(Buffer.from(await noHighlight.arrayBuffer()));
