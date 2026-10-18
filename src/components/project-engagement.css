@@ -8,5 +8,7 @@
 .engagement-status { font-size: 12px; margin-top: 4px; }
 .engagement-status:empty { display: none; }
 .engagement-status a, .engagement-status button { text-decoration: underline; }
-.compact-engagement { flex: 1; }
+.compact-engagement { flex: 0 1 auto; margin-left: auto; }
+.compact-engagement .card-actions { justify-content: flex-end; gap: 8px; }
+.compact-engagement .card-bookmark { margin-left: 0; }
 @media (max-width: 360px) { .engagement-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
