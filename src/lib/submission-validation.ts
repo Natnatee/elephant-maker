@@ -110,7 +110,9 @@ export function validateSubmissionDocument(input: unknown, deploy = false): Subm
   const summary = text(input.summary, 5000).trim();
   const highlight = text(input.highlight === undefined ? "" : input.highlight, 120).trim();
   if (/[\r\n\u2028\u2029]/.test(highlight)) fail("Highlight ต้องเป็นข้อความสั้นบรรทัดเดียว");
-  if (deploy && !highlight) fail("กรุณาใส่ Highlight ไม่เกิน 120 ตัวอักษรก่อน Deploy");
+  if (deploy && !highlight) fail("กรุณาใส่ Highlight ก่อน Deploy");
+  // Match input maxLength / JS UTF-16 units, including the three-character separator.
+  if (deploy && (input.title as string).length + ((input.highlight as string).length ? 3 + (input.highlight as string).length : 0) > 100) fail("ชื่อและไฮไลท์รวม “ : ” ต้องไม่เกิน 100 ตัวอักษรก่อน Deploy");
   const legacyCategory = input.category === undefined ? "" : input.category;
   if (legacyCategory !== "" && !PROJECT_CATEGORIES.some(value => value === legacyCategory)) fail();
   // Only absent tags imply a legacy document; an explicit empty list must stay empty.

@@ -142,6 +142,10 @@ export default function SubmitForm({ initial }: { initial: SubmissionRecord }) {
     });
   }
 
+  const highlight = document.highlight ?? "";
+  const shareLength = document.title.length + (highlight.length ? 3 + highlight.length : 0);
+  const titleMax = Math.max(0, 100 - (highlight.length ? 3 + highlight.length : 0));
+  const highlightMax = Math.max(0, 100 - document.title.length - 3);
   const gallery = [...new Set([...(document.coverId ? [document.coverId] : []), ...document.galleryIds])];
   return <form className="submit-form" onSubmit={event => { event.preventDefault(); void save("save"); }}>
     <div className="sf-heading"><div><p className="sf-eyebrow">ELEPHANT MAKER</p><h1>แบ่งปันโปรเจกต์</h1></div><span className="sf-badge">{status === "published" ? "เผยแพร่แล้ว" : "ฉบับร่าง"}{dirty ? " · มีการแก้ไข" : ""}</span></div>
@@ -152,8 +156,8 @@ export default function SubmitForm({ initial }: { initial: SubmissionRecord }) {
           <div className="sf-thumbs">{gallery.map(id => <div key={id} className="sf-thumb-wrap"><button type="button" className={`sf-thumb ${id === document.coverId ? "is-cover" : ""}`} onClick={() => update("coverId", id)} aria-label={`ใช้ ${asset(id)?.name ?? "ภาพนี้"} เป็นภาพปก`} aria-pressed={id === document.coverId}><img src={url(id)} alt={asset(id)?.name ?? "ภาพโปรเจกต์"} /></button><button type="button" className="sf-thumb-remove" aria-label={`ลบภาพ ${asset(id)?.name ?? ""}`} onClick={() => edit(current => { const remaining = gallery.filter(value => value !== id); return { ...current, galleryIds: remaining, coverId: current.coverId === id ? remaining[0] ?? null : current.coverId }; })}>×</button></div>)}{filePicker("＋ เพิ่มภาพ", "image", "gallery", true)}</div>
           {document.coverId && <p className="sf-hint">{asset(document.coverId)?.name} · เลือกภาพย่อเพื่อเปลี่ยนปก</p>}
         </div><div className="sf-details">
-          <label>ชื่อโปรเจกต์<input value={document.title} onChange={event => update("title", event.target.value)} placeholder="คุณกำลังสร้างอะไร?" /></label>
-          <label>Highlight <small>บังคับเฉพาะ Deploy · ไม่เกิน 120 ตัวอักษร</small><input maxLength={120} value={document.highlight ?? ""} onChange={event => update("highlight", event.target.value)} placeholder="จุดเด่นของโปรเจกต์ในหนึ่งประโยค" aria-describedby="sf-highlight-count" /></label><small id="sf-highlight-count">{(document.highlight ?? "").length}/120</small>
+          <label>ชื่อโปรเจกต์<input maxLength={titleMax} aria-describedby="sf-share-count" value={document.title} onChange={event => update("title", event.target.value)} placeholder="คุณกำลังสร้างอะไร?" /></label>
+          <label>Highlight <small>บังคับเฉพาะ Deploy · ชื่อ + “ : ” + ไฮไลท์ รวมไม่เกิน 100</small><input maxLength={highlightMax} value={highlight} onChange={event => update("highlight", event.target.value)} placeholder="จุดเด่นของโปรเจกต์ในหนึ่งประโยค" aria-describedby="sf-share-count" /></label><small id="sf-share-count" aria-live="polite">ชื่อและไฮไลท์ {shareLength}/100</small>{shareLength > 100 && <p className="sf-error">ยัง Save ได้โดยไม่ตัดข้อความ แต่ต้องย่อชื่อและไฮไลท์ก่อน Deploy</p>}
           <fieldset className="sf-tags"><legend>แท็ก <small>เลือกได้หลายแท็ก · อย่างน้อย 1 แท็กก่อน Deploy</small></legend>{[...new Set([...PROJECT_TAGS, ...document.tags])].map(tag => <label key={tag}><input type="checkbox" checked={document.tags.includes(tag)} onChange={() => update("tags", document.tags.includes(tag) ? document.tags.filter(value => value !== tag) : [...document.tags, tag])} />{tag}</label>)}</fieldset>
           <div className="sf-asset-group"><h3>ไฟล์ MCU <small>ไม่บังคับ</small></h3><p className="sf-hint">ESP32-C3 SuperMini · รองรับเฉพาะ merged .bin</p>{document.firmwareId && fileRow(document.firmwareId, () => edit(current => ({ ...current, firmwareId: null, boardId: "" })))}{filePicker(document.firmwareId ? "เปลี่ยนไฟล์ .bin" : "＋ เพิ่มไฟล์ .bin", "firmware", "firmware")}<p className="sf-hint">อย่าใส่รหัสผ่านส่วนตัวในไฟล์</p></div>
           <div className="sf-asset-group"><h3>ไฟล์ 3D <small>ไม่บังคับ</small></h3><p className="sf-hint">.stl / .3mf / .zip</p>{document.modelIds.map(id => fileRow(id, () => update("modelIds", document.modelIds.filter(value => value !== id))))}{filePicker("＋ เพิ่มไฟล์ 3D", "model", "models", true)}</div>

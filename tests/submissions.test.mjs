@@ -40,9 +40,25 @@ test("highlight is deployment-only, bounded and never falls back to legacy summa
   assert.equal(validate(legacy).highlight, "");
   rejects(legacy, true);
   assert.equal(validate({ ...legacy, highlight: "" }).highlight, "");
-  assert.equal(validate({ ...publishable(), highlight: "a".repeat(120) }, true).highlight.length, 120);
+  assert.equal(validate({ ...publishable(), highlight: "a".repeat(120) }).highlight.length, 120);
   for (const highlight of ["a".repeat(121), null, 123, "line\nline", "line\u2028line"]) rejects({ ...legacy, highlight });
   rejects({ ...legacy, highlight: "  " }, true);
+});
+
+test("combined share title budget includes separator, UTF-16 units, and preserves legacy drafts", () => {
+  for (const title of ["a".repeat(47), "😀".repeat(23) + "ก"]) {
+    const exact = { ...publishable(), title, highlight: "ข".repeat(50), tags: ["smart-gauge", "บ้านและสวน"] };
+    assert.equal(validate(exact, true).highlight, exact.highlight);
+    const over = { ...exact, highlight: exact.highlight + "😀" };
+    assert.deepEqual(validate(over).tags, exact.tags);
+    assert.equal(validate(over).title, title);
+    assert.equal(validate(over).highlight, over.highlight);
+    assert.throws(() => validate(over, true), /100/);
+  }
+  const legacy = { ...publishable(), title: "ก".repeat(200), highlight: "ข".repeat(120) };
+  assert.equal(validate(legacy).title.length, 200);
+  assert.equal(validate(legacy).highlight.length, 120);
+  assert.throws(() => validate(legacy, true), /100/);
 });
 
 test("video parser constructs allowlisted embed and source URLs, rejecting hostile URLs", () => {

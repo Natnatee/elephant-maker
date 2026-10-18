@@ -1,5 +1,6 @@
 // pnpm --package=esbuild --package=playwright --shell-mode dlx "node tests/browser-submission.mjs"
 import assert from 'node:assert/strict';
+
 import { buildHarness, harnessPage, launch, screenshot, id } from './submission-harness.mjs';
 const bundle=await buildHarness();
 const browser=await launch();
@@ -27,7 +28,7 @@ await test('five sections, exact actions, optional empty content',async()=>{
 await test('real Files, cover/thumbs, MCU/models, plain Summary, materials, mixed blocks, five unique contacts, Save Preview Deploy',async()=>{
  const {page,context,state,errors}=await harnessPage(browser,bundle);
  try {
- await page.getByLabel('ชื่อโปรเจกต์',{exact:true}).fill('Browser submission');await page.getByRole('combobox').selectOption('อิเล็กทรอนิกส์');
+ await page.getByLabel('ชื่อโปรเจกต์',{exact:true}).fill('Browser submission');await page.getByLabel('อิเล็กทรอนิกส์',{exact:true}).check();
  const summary='# Plain Summary\n<b>not HTML</b> **not rich text**';await page.getByRole('textbox',{name:'สรุปโปรเจกต์',exact:true}).fill(summary);
  await upload(page,'＋ เพิ่มภาพ',['cover.png','thumb.png']);assert.equal(await page.locator('.sf-thumb').count(),2);assert.equal(await page.locator('.sf-cover img').getAttribute('alt'),'cover.png');
  await button(page,'ใช้ thumb.png เป็นภาพปก').click();assert.equal(await page.locator('.sf-cover img').getAttribute('alt'),'thumb.png');assert.equal(await button(page,'ใช้ thumb.png เป็นภาพปก').getAttribute('aria-pressed'),'true');
@@ -47,7 +48,7 @@ await test('real Files, cover/thumbs, MCU/models, plain Summary, materials, mixe
   const savesBeforeDeploy=state.saves.length;
   await button(page,'Deploy').click();await settled(page);
   assert.match(await page.getByRole('alert').innerText(),/Highlight/);assert.equal(state.saves.length,savesBeforeDeploy);assert.equal(state.saved.status,'draft');assert.equal(await page.evaluate(()=>window.testState.navigation.length),navigationBeforeDeploy);
-  const highlight=page.getByRole('textbox',{name:/^Highlight/});assert.equal(await highlight.getAttribute('maxlength'),'120');
+  const highlight=page.getByRole('textbox',{name:/^Highlight/});assert.equal(await highlight.getAttribute('maxlength'),String(100 - 'Browser submission'.length - 3));
   await highlight.fill('จุดเด่นของโปรเจกต์');await button(page,'Deploy').click();await settled(page);
   assert.equal(state.saved.document.highlight,'จุดเด่นของโปรเจกต์');
   assert.deepEqual(await page.evaluate(n=>window.testState.navigation.slice(n),navigationBeforeDeploy),[{type:'push',url:`/projects/${id}`}]);assert.equal(state.saves.at(-1).deploy,true);assert.equal(state.saved.status,'published');assert.deepEqual(await page.evaluate(()=>window.testState.navigation.at(-1)),{type:'push',url:`/projects/${id}`});
@@ -93,6 +94,25 @@ await test('YouTube and Drive video blocks use safe embeds, source links and can
  assert.ok(embedRequests.every(url=>embeds.includes(url)),`Unexpected external request: ${embedRequests.join(', ')}`);
  assert.deepEqual(errors,[]);
  } finally {await context.close()}
+});
+await test('combined budget counters and legacy values survive Save but block Deploy',async()=>{
+ const seed=await harnessPage(browser,bundle);
+ const doc=await save(seed.page,seed.state);await seed.context.close();
+ const legacy={...doc,title:'ก'.repeat(90),highlight:'😀'.repeat(10),tags:['smart-gauge']};
+ const {page,context,state}=await harnessPage(browser,bundle,{document:legacy,status:'published',updatedAt:null});
+ try {
+ const title=page.getByLabel('ชื่อโปรเจกต์',{exact:true}),highlight=page.getByRole('textbox',{name:/^Highlight/});
+ assert.equal(await title.inputValue(),legacy.title);assert.equal(await highlight.inputValue(),legacy.highlight);
+ assert.match(await page.locator('#sf-share-count').innerText(),/113\/100/);
+ assert.equal(await title.getAttribute('maxlength'),'77');assert.equal(await highlight.getAttribute('maxlength'),'7');
+ assert.equal((await save(page,state)).highlight,legacy.highlight);
+ const before=state.saves.length;await button(page,'Deploy').click();await settled(page);
+ assert.equal(state.saves.length,before);assert.match(await page.getByRole('alert').innerText(),/100/);
+ await title.fill('ก'.repeat(77));assert.match(await page.locator('#sf-share-count').innerText(),/100\/100/);
+ assert.equal(await highlight.getAttribute('maxlength'),'20');
+ await highlight.fill('');assert.equal(await title.getAttribute('maxlength'),'100');
+ assert.deepEqual((await save(page,state)).tags,['smart-gauge']);
+ }finally{await context.close()}
 });
 await test('upload errors retain cover; busy locks upload and double save',async()=>{
  const {page,context,state,errors}=await harnessPage(browser,bundle);
