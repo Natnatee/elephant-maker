@@ -11,6 +11,7 @@ export interface Project {
   slug: string;
   title: string;
   summary: string;
+  highlight?: string;
   articleMarkdown?: string;
   content?: SubmissionDocument;
   references?: { label: string; url: string }[];

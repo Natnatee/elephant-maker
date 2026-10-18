@@ -128,6 +128,21 @@ type Part = {
 export type Database = {
   public: {
     Tables: {
+      project_reactions: Table<
+        { project_id: string; user_id: string; kind: "like" | "bookmark" },
+        "project_id" | "user_id" | "kind",
+        [Relationship<"project_reactions_project_id_fkey", ["project_id"], "projects", ["id"]>]
+      >;
+      project_view_visitors: Table<
+        { project_id: string; visitor_id: string; last_seen: string },
+        "project_id" | "visitor_id",
+        [Relationship<"project_view_visitors_project_id_fkey", ["project_id"], "projects", ["id"]>]
+      >;
+      project_view_totals: Table<
+        { project_id: string; views: number },
+        "project_id",
+        [Relationship<"project_view_totals_project_id_fkey", ["project_id"], "projects", ["id"], true>]
+      >;
       profiles: Table<
         Profile,
         "id",
@@ -275,6 +290,10 @@ export type Database = {
     };
     Views: { [_ in never]: never };
     Functions: {
+      project_engagement: {
+        Args: { p_project_id: string; p_action?: string; p_active?: boolean; p_visitor?: string };
+        Returns: Json;
+      };
       register_project_asset: {
         Args: { p_owner_id: string; p_project_id: string; p_asset: Json };
         Returns: Json;

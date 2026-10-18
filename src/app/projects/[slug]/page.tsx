@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { projectMetadata } from "@/lib/project-metadata";
+import "./project-detail.css";
 import { Suspense } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -10,6 +12,7 @@ import { ProjectDocument } from "@/components/project-document";
 import ProjectFlash from "@/components/project-flash";
 import { ProjectGallery } from "@/components/project-gallery";
 import { ProjectCardActions } from "@/components/project-card-actions";
+import { ProjectEngagement } from "@/components/project-engagement";
 import { ContactIcon } from "@/components/contact-icon";
 import type { SubmissionContact } from "@/lib/submission-types";
 
@@ -21,7 +24,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   const preview = await isPreview(searchParams);
   const project = await getProjectBySlug((await params).slug, preview);
   if (!project) notFound();
-  return { title: project.title, description: project.summary, ...(preview ? { robots: { index: false, follow: false } } : {}), openGraph: { title: project.title, description: project.summary, type: "article", locale: "th_TH" } };
+  return projectMetadata(project, preview);
 }
 
 export default function ProjectPage(props: Props) {
@@ -57,11 +60,12 @@ async function ProjectContent({ params, searchParams }: Props) {
     {user?.id === project.ownerId && <Link href={`/submit?id=${encodeURIComponent(project.id)}`} className="button secondary">แก้ไขผลงาน</Link>}
     <section className="panel project-detail-hero" aria-labelledby="project-title">
       {project.cover ? <ProjectGallery cover={project.cover} title={project.title} images={project.images} /> : <div className="empty-state">ยังไม่มีภาพผลงาน</div>}
-      <div className="project-hero-info"><p className="project-hero-category">{project.category}</p><h1 id="project-title">{project.title || "ผลงานที่ยังไม่ได้ตั้งชื่อ"}</h1><div className="project-hero-meta"><span>{owner?.name || "Maker"}</span></div>
+      <div className="project-hero-info"><p className="project-hero-category">{project.category}</p><h1 id="project-title">{project.title || "ผลงานที่ยังไม่ได้ตั้งชื่อ"}</h1>{project.highlight && <p className="project-highlight">{project.highlight}</p>}<div className="project-hero-meta"><span>{owner?.name || "Maker"}</span></div>
         {(hasFlash || models.length > 0) && <div className="project-hero-buttons">
           {hasFlash && <ProjectFlash title={project.title} projectId={project.id} preview={preview} />}
           {models.length === 1 ? <a className="button primary" href={models[0].url!} download>Download 3D</a> : models.length > 1 ? <details className="project-model-downloads"><summary className="button primary">Download 3D</summary><ul>{models.map((file) => <li key={file.id}><a href={file.url!} download>{file.name}</a></li>)}</ul></details> : null}
         </div>}
+        {!preview && project.status === "published" && <ProjectEngagement id={project.id} title={project.title} />}
       </div>
     </section>
     <div className="project-detail-columns"><div className="project-detail-content">

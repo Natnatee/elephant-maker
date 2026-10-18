@@ -1,5 +1,7 @@
 import { PROJECT_CATEGORIES, type AssetKind, type SubmissionDocument, type SubmissionAsset, type ContentBlock } from "./submission-types";
 
+import { parseVideoUrl } from "./video";
+
 export class SubmissionError extends Error {
   constructor(message: string, public status = 400) { super(message); }
 }
@@ -36,7 +38,7 @@ export function uploadSpec(name: unknown, kind: unknown, size: unknown) {
 
 export function validateSubmissionDocument(input: unknown, deploy = false): SubmissionDocument {
   if (!object(input) || new TextEncoder().encode(JSON.stringify(input)).length > 1048576) fail();
-  keys(input, ["version", "id", "title", "category", "summary", "coverId", "galleryIds", "firmwareId", "boardId", "modelIds", "assets", "materials", "blocks", "contacts"]);
+  keys(input, ["version", "id", "title", "category", "summary", "highlight", "coverId", "galleryIds", "firmwareId", "boardId", "modelIds", "assets", "materials", "blocks", "contacts"]);
   if (input.version !== 1) fail();
   const projectId = id(input.id);
   const assets: SubmissionAsset[] = list(input.assets).map(value => {
@@ -75,6 +77,13 @@ export function validateSubmissionDocument(input: unknown, deploy = false): Subm
     if (!object(value)) fail();
     const blockId = id(value.id);
     if (value.type === "text") { keys(value, ["id", "type", "text"]); return { id: blockId, type: "text" as const, text: text(value.text, 200000) }; }
+    if (value.type === "video") {
+      keys(value, ["id", "type", "url"]);
+      const url = text(value.url, 2048).trim();
+      if (url && !parseVideoUrl(url)) fail("วิดีโอต้องเป็นลิงก์ HTTPS ของ YouTube หรือ Google Drive ที่รองรับ");
+      if (deploy && !url) fail("กรุณาใส่ลิงก์วิดีโอหรือลบบล็อกว่างก่อน Deploy");
+      return { id: blockId, type: "video", url: url ? parseVideoUrl(url)!.sourceUrl : "" };
+    }
     keys(value, ["id", "type", "assetId"]);
     if (value.type !== "image" && value.type !== "file") fail();
     return { id: blockId, type: value.type, assetId: reference(value.assetId, value.type === "image" ? "image" : undefined) };
@@ -99,8 +108,11 @@ export function validateSubmissionDocument(input: unknown, deploy = false): Subm
   for (const items of [blocks, materials, contacts]) if (new Set(items.map(item => item.id)).size !== items.length) fail();
   const title = text(input.title, 200).trim();
   const summary = text(input.summary, 5000).trim();
+  const highlight = text(input.highlight === undefined ? "" : input.highlight, 120).trim();
+  if (/[\r\n\u2028\u2029]/.test(highlight)) fail("Highlight ต้องเป็นข้อความสั้นบรรทัดเดียว");
+  if (deploy && !highlight) fail("กรุณาใส่ Highlight ไม่เกิน 120 ตัวอักษรก่อน Deploy");
   const category = input.category;
   if (category !== "" && !PROJECT_CATEGORIES.some(value => value === category)) fail();
   if (deploy && (!title || !summary || !category || !coverId)) fail("กรุณาใส่ชื่อ หมวดหมู่ Summary และรูปปกก่อน Deploy");
-  return { version: 1, id: projectId, title, category: category as SubmissionDocument["category"], summary, coverId, galleryIds, firmwareId, boardId: firmwareId ? "esp32-c3-supermini" : "", modelIds, assets: assets.filter(asset => used.has(asset.id)), materials, blocks, contacts };
+  return { version: 1, id: projectId, title, category: category as SubmissionDocument["category"], summary, highlight, coverId, galleryIds, firmwareId, boardId: firmwareId ? "esp32-c3-supermini" : "", modelIds, assets: assets.filter(asset => used.has(asset.id)), materials, blocks, contacts };
 }

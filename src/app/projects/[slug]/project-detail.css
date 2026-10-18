@@ -1,0 +1,17 @@
+.project-highlight {
+  color: var(--muted);
+  font-size: 1.125rem;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.project-video { margin: 1.5rem 0; }
+.project-video iframe {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: 0;
+  border-radius: 12px;
+  background: var(--surface-soft);
+}
+.project-video figcaption { margin-top: .75rem; line-height: 1.7; }
+.project-video figcaption p { margin-top: .5rem; font-size: .875rem; }

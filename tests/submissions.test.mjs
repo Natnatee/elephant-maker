@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
+import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 
 // Compile isolated modules in memory, with every runtime dependency explicit.
 function loadModule(path, imports = {}) {
@@ -16,7 +17,7 @@ function loadModule(path, imports = {}) {
   return testModule.exports;
 }
 const types = loadModule("../src/lib/submission-types.ts");
-const validation = loadModule("../src/lib/submission-validation.ts", { "./submission-types": types });
+const validation = loadModule("../src/lib/submission-validation.ts", { "./submission-types": types, "./video": loadModule("../src/lib/video.ts") });
 const { validateSubmissionDocument: validate, uploadSpec, validExternalUrl } = validation;
 const content = loadModule("../src/lib/project-content.ts");
 const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -29,9 +30,39 @@ function asset(n, name = "cover.png", kind = "image") {
 }
 function publishable() {
   const cover = asset(3);
-  return { ...types.emptySubmission(projectId), title: "ตัวอย่าง", category: types.PROJECT_CATEGORIES[0], summary: "รายละเอียด", coverId: cover.id, assets: [cover] };
+  return { ...types.emptySubmission(projectId), title: "ตัวอย่าง", category: types.PROJECT_CATEGORIES[0], summary: "รายละเอียด", highlight: "จุดเด่น", coverId: cover.id, assets: [cover] };
 }
 const rejects = (document, deploy = false) => assert.throws(() => validate(document, deploy));
+
+test("highlight is deployment-only, bounded and never falls back to legacy summary", () => {
+  const legacy = publishable();
+  delete legacy.highlight;
+  assert.equal(validate(legacy).highlight, "");
+  rejects(legacy, true);
+  assert.equal(validate({ ...legacy, highlight: "" }).highlight, "");
+  assert.equal(validate({ ...publishable(), highlight: "a".repeat(120) }, true).highlight.length, 120);
+  for (const highlight of ["a".repeat(121), null, 123, "line\nline", "line\u2028line"]) rejects({ ...legacy, highlight });
+  rejects({ ...legacy, highlight: "  " }, true);
+});
+
+test("video parser constructs allowlisted embed and source URLs, rejecting hostile URLs", () => {
+  const { parseVideoUrl } = loadModule("../src/lib/video.ts");
+  for (const url of ["https://youtu.be/dQw4w9WgXcQ?t=12", "https://www.youtube.com/watch?feature=share&v=dQw4w9WgXcQ", "https://m.youtube.com/shorts/dQw4w9WgXcQ", "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"]) {
+    assert.deepEqual(parseVideoUrl(url), { provider: "youtube", embedUrl: "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ", sourceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" });
+  }
+  for (const url of ["https://drive.google.com/file/d/abcdefghij_123/view?usp=sharing", "https://drive.google.com/open?id=abcdefghij_123"]) assert.equal(parseVideoUrl(url).embedUrl, "https://drive.google.com/file/d/abcdefghij_123/preview");
+  for (const url of ["javascript:alert(1)", "http://youtu.be/dQw4w9WgXcQ", "https://youtube.com.evil.test/watch?v=dQw4w9WgXcQ", "https://youtube.com@evil.test/watch?v=dQw4w9WgXcQ", "https://user@youtube.com/watch?v=dQw4w9WgXcQ", "https://youtube.com:444/watch?v=dQw4w9WgXcQ", "https://youtube.com/watch?v=dQw4w9WgXcQ&v=dQw4w9WgXcQ", "https://youtu.be/short", "https://drive.google.com/drive/folders/abcdefghij", "<iframe src='https://youtu.be/dQw4w9WgXcQ'>", "https://youtu.be/dQw4w9WgXcQ\n"]) assert.equal(parseVideoUrl(url), null, url);
+});
+
+test("video blocks preserve order, canonicalize source and distinguish empty Save from Deploy", () => {
+  const video = { id: uuid(40), type: "video", url: "https://youtu.be/dQw4w9WgXcQ?t=12" };
+  const blocks = [{ id: uuid(41), type: "text", text: "Before" }, video];
+  const result = validate({ ...publishable(), blocks }, true);
+  assert.deepEqual(result.blocks, [blocks[0], { ...video, url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" }]);
+  assert.equal(validate({ ...publishable(), blocks: [{ ...video, url: "" }] }).blocks[0].url, "");
+  rejects({ ...publishable(), blocks: [{ ...video, url: "" }] }, true);
+  for (const change of [{ url: "https://evil.test/video" }, { url: null }, { embedUrl: "https://evil.test/" }, { assetId: uuid(3) }]) rejects({ ...publishable(), blocks: [{ ...video, ...change }] });
+});
 
 test("Save accepts an empty document; Deploy independently requires title, category, summary and cover", () => {
   assert.deepEqual(validate(types.emptySubmission(projectId)), types.emptySubmission(projectId));
@@ -160,10 +191,13 @@ test("client saves validated documents with same-origin/no-store and uploads pre
   assert.equal(calls[0].options.headers["Content-Type"], "application/json");
   await assert.rejects(client.saveSubmission(types.emptySubmission(projectId), true));
   assert.equal(calls.length, 1);
-  const file = { name: "cover.png", size: 16 };
+  const file = new File([new Uint8Array(16)], "cover.png", { type: "image/png" });
   assert.deepEqual(await client.uploadSubmissionAsset(projectId, file, "image"), asset(3));
   assert.equal(calls[1].body.action, "prepare");
-  assert.deepEqual(calls[2].upload, [prepared.path, prepared.token, file, { contentType: "image/png", cacheControl: "300", upsert: false }]);
+  const uploaded = calls[2].upload[2];
+  assert.equal(uploaded.type, "image/png");
+  assert.deepEqual(await uploaded.arrayBuffer(), await file.arrayBuffer());
+  assert.deepEqual(calls[2].upload, [prepared.path, prepared.token, uploaded, { contentType: "image/png", cacheControl: "300", upsert: false }]);
   assert.equal(calls[3].body.action, "complete");
   assert.equal(calls[3].body.path, prepared.path);
   assert.equal(types.projectAssetUrl(projectId, uuid(3), true), `/api/projects/${projectId}/assets/${uuid(3)}?download=1`);
@@ -179,8 +213,51 @@ test("client does not complete failed uploads or expose backend upload details",
     "./submission-validation": validation,
     "./supabase/client": { createClient: () => ({ storage: { from: () => ({ uploadToSignedUrl: async () => ({ error: { message: "INTERNAL_SECRET" } }) }) } }) },
   });
-  await assert.rejects(client.uploadSubmissionAsset(projectId, { name: "x.png", size: 16 }, "image"), (error) => !error.message.includes("INTERNAL_SECRET"));
+  await assert.rejects(client.uploadSubmissionAsset(projectId, new File([new Uint8Array(16)], "x.png"), "image"), (error) => !error.message.includes("INTERNAL_SECRET"));
   assert.deepEqual(requests.map((body) => body.action), ["prepare"]);
+});
+
+test("real Storage SDK multipart uses canonical MIME and unchanged bytes regardless of browser File.type", async (t) => {
+  const bytes = new Uint8Array([80, 75, 3, 4, 0, 255, 42]);
+  for (const [name, kind, mime, browserTypes] of [
+    ["part.3mf", "model", "model/3mf", ["", "application/octet-stream", "application/vnd.ms-package.3dmanufacturing-3dmodel+xml"]],
+    ["part.stl", "model", "model/stl", ["", "application/sla"]],
+    ["part.zip", "model", "application/zip", ["application/x-zip-compressed"]],
+    ["guide.pdf", "document", "application/pdf", [""]],
+    ["cover.png", "image", "image/png", ["image/png"]],
+  ]) for (const type of browserTypes) {
+    const actions = [];
+    const file = new File([bytes], name, { type });
+    const spec = uploadSpec(name, kind, file.size);
+    const prepared = { id: uuid(3), path: `${ownerId}/${projectId}/${uuid(3)}.${spec.extension}`, token: "test-token", mimeType: mime };
+    const expected = { ...prepared, name, size: file.size, kind, sha256: null };
+    const sdk = createSupabaseClient("https://storage.example.invalid", "test-key", {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+      realtime: { transport: class { constructor() { throw new Error("Unexpected realtime connection"); } } },
+      global: { fetch: async (_url, options) => {
+        actions.push("storage");
+        assert.ok(options.body instanceof FormData);
+        const part = options.body.get("");
+        assert.equal(part.type, mime, `${name}: browser MIME ${type}`);
+        assert.deepEqual(new Uint8Array(await part.arrayBuffer()), bytes);
+        assert.equal(options.body.get("cacheControl"), "300");
+        assert.equal(new Headers(options.headers).get("x-upsert"), "false");
+        return Response.json({ Key: `project-assets/${prepared.path}` });
+      } },
+    });
+    t.mock.method(globalThis, "fetch", async (_url, options) => {
+      const body = JSON.parse(options.body);
+      actions.push(body.action);
+      return Response.json(body.action === "prepare" ? prepared : expected);
+    });
+    const client = loadModule("../src/lib/submission-client.ts", {
+      "./submission-validation": validation, "./supabase/client": { createClient: () => sdk },
+    });
+    assert.deepEqual(await client.uploadSubmissionAsset(projectId, file, kind), expected);
+    assert.deepEqual(actions, ["prepare", "storage", "complete"]);
+    assert.equal(file.type, type);
+    t.mock.restoreAll();
+  }
 });
 
 test("client Save sends only pruned-away original asset IDs for cleanup", async (t) => {

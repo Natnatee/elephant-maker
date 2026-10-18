@@ -16,7 +16,7 @@ function loadModule(path, imports = {}) {
   return testModule.exports;
 }
 const types = loadModule("../src/lib/submission-types.ts");
-const validation = loadModule("../src/lib/submission-validation.ts", { "./submission-types": types });
+const validation = loadModule("../src/lib/submission-validation.ts", { "./submission-types": types, "./video": loadModule("../src/lib/video.ts") });
 const http = loadModule("../src/lib/submission-http.ts", { "./submission-validation": validation });
 const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const projectId = uuid(1), ownerId = uuid(2), assetId = uuid(3);
@@ -189,7 +189,7 @@ test("POST Save and Deploy return actual records and invalidate only appropriate
   assert.deepEqual((await response.json()).document, document);
   assert.deepEqual(state.calls.filter(([action]) => action === "revalidate"), [["revalidate", "/account"]]);
   const image = { id: assetId, name: "cover.png", kind: "image", size: 16, mimeType: "image/png", path: `${ownerId}/${projectId}/${assetId}.png`, sha256: null };
-  const ready = { ...document, title: "ชื่อ", category: types.PROJECT_CATEGORIES[0], summary: "summary", coverId: assetId, assets: [image] };
+  const ready = { ...document, title: "ชื่อ", category: types.PROJECT_CATEGORIES[0], summary: "summary", highlight: "Highlight", coverId: assetId, assets: [image] };
   response = await routes.save.POST(request(undefined, { document: ready, deploy: true }));
   assert.equal(response.status, 200);
   assert.equal((await response.json()).status, "published");
@@ -345,7 +345,7 @@ test("published firmware is public only through a valid deployed document; Save 
   const coverId = uuid(4);
   const cover = { id: coverId, name: "cover.png", kind: "image", size: 16, mimeType: "image/png", path: `${ownerId}/${projectId}/${coverId}.png`, sha256: null };
   state.project.status = "published";
-  state.project.content_data = { ...document, category: types.PROJECT_CATEGORIES[0], summary: "summary", coverId, assets: [...document.assets, cover] };
+  state.project.content_data = { ...document, category: types.PROJECT_CATEGORIES[0], summary: "summary", highlight: "Highlight", coverId, assets: [...document.assets, cover] };
   state.user = null;
   assert.equal((await routes.firmware.GET(new Request(`${origin}/`), params())).status, 200);
   state.user = { id: ownerId };
@@ -376,7 +376,7 @@ test("Save snapshots previous draft/live assets and cleans only unprotected IDs 
 test("Deploy cleans former live assets even when the saved draft already removed them", async () => {
   const image = n => ({ id: uuid(n), name: `image-${n}.png`, path: `${ownerId}/${projectId}/${uuid(n)}.png`, size: 16, kind: "image", mimeType: "image/png", sha256: null });
   const old = image(10), current = image(11);
-  const saved = { ...types.emptySubmission(projectId), title: "Updated", category: "อิเล็กทรอนิกส์", summary: "Updated summary", coverId: current.id, assets: [current] };
+  const saved = { ...types.emptySubmission(projectId), title: "Updated", category: "อิเล็กทรอนิกส์", summary: "Updated summary", highlight: "Highlight", coverId: current.id, assets: [current] };
   const live = { ...saved, title: "Live", coverId: old.id, assets: [old] };
   const { state, server } = harness({ project: { id: projectId, owner_id: ownerId, status: "published", content_data: live }, draft: { document: saved, updated_at: "2026-10-17T00:00:00Z" }, files: [{ id: old.id, project_id: projectId }] });
   await server.saveProjectSubmission(saved, true);

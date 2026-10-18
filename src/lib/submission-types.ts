@@ -11,7 +11,7 @@ export type SubmissionAsset = {
   kind: AssetKind;
   sha256: string | null;
 };
-export type ContentBlock = { id: string; type: "text"; text: string } | { id: string; type: "image" | "file"; assetId: string };
+export type ContentBlock = { id: string; type: "text"; text: string } | { id: string; type: "video"; url: string } | { id: string; type: "image" | "file"; assetId: string };
 export type SubmissionMaterial = { id: string; name: string; quantity: number; price: number; url: string };
 export type SubmissionContact = { id: string; channel: ContactChannel; value: string };
 export type SubmissionDocument = {
@@ -20,6 +20,7 @@ export type SubmissionDocument = {
   title: string;
   category: ProjectCategory | "";
   summary: string;
+  highlight: string;
   coverId: string | null;
   galleryIds: string[];
   firmwareId: string | null;
@@ -33,7 +34,7 @@ export type SubmissionDocument = {
 export type SubmissionRecord = { document: SubmissionDocument; status: "draft" | "published"; updatedAt: string | null };
 
 export function emptySubmission(id: string): SubmissionDocument {
-  return { version: 1, id, title: "", category: "", summary: "", coverId: null, galleryIds: [], firmwareId: null, boardId: "", modelIds: [], assets: [], materials: [], blocks: [], contacts: [] };
+  return { version: 1, id, title: "", category: "", summary: "", highlight: "", coverId: null, galleryIds: [], firmwareId: null, boardId: "", modelIds: [], assets: [], materials: [], blocks: [], contacts: [] };
 }
 
 export function projectAssetUrl(projectId: string, assetId: string, download = false): string {

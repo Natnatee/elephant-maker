@@ -158,5 +158,6 @@ export async function readableProjectDocument(supabase: SubmissionClient, projec
     if (draftError) throw new SubmissionError("โหลดร่างไม่สำเร็จ", 503);
     return data ? validateSubmissionDocument(data.document) : null;
   }
-  return project.status === "published" ? validateSubmissionDocument(project.content_data, true) : null;
+  // Existing published documents may predate required deployment fields.
+    return project.status === "published" ? validateSubmissionDocument(project.content_data) : null;
 }

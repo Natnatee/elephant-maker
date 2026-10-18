@@ -22,7 +22,8 @@ function mapProject(row: Row, content = document(row.content_data, row.id)): Con
   }) : [];
   return {
     id: row.id, slug: row.id, title: content?.title ?? row.title, summary: content?.summary ?? row.summary,
-    category: content?.category || row.category, cover: images[0]?.src ?? "", images: images.slice(1),
+    highlight: content?.highlight ?? "",
+        category: content?.category || row.category, cover: images[0]?.src ?? "", images: images.slice(1),
     ownerId: row.owner_id, status: row.status, readiness: row.readiness ?? "showcase",
     budget: row.budget ?? 0, durationMinutes: row.duration_minutes ?? 0, difficulty: row.difficulty ?? "beginner",
     skills: row.skills ?? [], safetyNotes: row.safety_notes ?? [], publishedAt: row.published_at, featured: row.featured ?? false,
