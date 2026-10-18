@@ -9,7 +9,7 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "prepare:test-flash": "node scripts/prepare-test-flash.mjs",
-    "test": "node --test tests/feedback.test.mjs tests/project-engagement.test.mjs tests/submissions.test.mjs tests/submission-routes.test.mjs tests/asset-finalizer.test.mjs tests/supabase.test.mjs tests/auth.test.mjs tests/test-flash.test.mjs tests/test-flash-device.test.mjs tests/test-flash-local.test.mjs tests/flash-boards.test.mjs"
+    "test": "node --test tests/project-comments.test.mjs tests/feedback.test.mjs tests/project-engagement.test.mjs tests/submissions.test.mjs tests/submission-routes.test.mjs tests/asset-finalizer.test.mjs tests/supabase.test.mjs tests/auth.test.mjs tests/test-flash.test.mjs tests/test-flash-device.test.mjs tests/test-flash-local.test.mjs tests/flash-boards.test.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

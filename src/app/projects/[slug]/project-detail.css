@@ -15,3 +15,6 @@
 }
 .project-video figcaption { margin-top: .75rem; line-height: 1.7; }
 .project-video figcaption p { margin-top: .5rem; font-size: .875rem; }
+
+.project-comment-reply { border-left: 3px solid var(--border); padding-left: 12px; margin: 8px 0; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 100px; overflow-y: auto; font-size: 13px; }
+.project-comment-reply-button { margin-left: 20px; }

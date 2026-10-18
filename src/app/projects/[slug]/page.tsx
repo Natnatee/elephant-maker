@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { projectMetadata } from "@/lib/project-metadata";
 import "./project-detail.css";
+import "../../feedback/feedback.css";
+import ProjectComments from "@/components/project-comments";
 import { Suspense } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -73,6 +75,7 @@ async function ProjectContent({ params, searchParams }: Props) {
       {materials.length > 0 && <section className="panel project-content-section" aria-labelledby="materials-title"><h2 id="materials-title" className="section-heading">อุปกรณ์ที่ต้องใช้</h2><div className="overflow-x-auto"><table className="w-full text-left text-sm"><caption className="sr-only">รายการอุปกรณ์ จำนวน และราคาประมาณต่อรายการ</caption><thead><tr><th scope="col">รายการ</th><th scope="col">จำนวน</th><th scope="col">ราคาประมาณ</th></tr></thead><tbody>{materials.map((item) => <tr key={item.id}><td className="py-3">{safeContentUrl(item.url) ? <a className="project-material-link" href={safeContentUrl(item.url)} target="_blank" rel="noopener noreferrer">{item.name} ↗</a> : item.name}</td><td>{item.quantity} {item.unit}</td><td>{currency.format(item.estimatedCost)}</td></tr>)}</tbody></table></div></section>}
       {!!document?.blocks.length && <section className="panel project-content-section" aria-labelledby="content-title"><h2 id="content-title" className="section-heading">รายละเอียดและวิธีทำ</h2><ProjectDocument projectId={project.id} document={document} /></section>}
       {!!document?.contacts.length && <section className="panel project-content-section" aria-labelledby="contact-title"><h2 id="contact-title" className="section-heading">ติดต่อเจ้าของผลงาน</h2><ul className="space-y-3">{document.contacts.map((contact) => <Contact key={contact.id} contact={contact} />)}</ul></section>}
+      {!preview && project.status === "published" && <ProjectComments key={project.id} projectId={project.id} slug={project.slug} />}
     </div><aside className="project-related" aria-labelledby="related-title"><h2 id="related-title" className="project-related-title">โปรเจกต์ที่เกี่ยวข้อง</h2>{related.map(({ item }) => <article className="project-card" key={item.id}><Link href={`/projects/${item.slug}`} className="project-card-link"><div className="card-image">{item.cover ? <Image src={item.cover} alt={item.title} fill sizes="300px" unoptimized className="object-cover" /> : <span className="muted">ยังไม่มีภาพปก</span>}{(item.hasFlash || item.has3d) && <div className="card-capabilities">{item.hasFlash && <span>Flash</span>}{item.has3d && <span>3D</span>}</div>}</div><div className="card-body"><h3>{item.title}</h3></div></Link><div className="card-footer"><p className="card-author">{item.ownerName}</p><ProjectCardActions id={item.id} title={item.title} /></div></article>)}{!related.length && <p className="muted">ยังไม่มีโปรเจกต์ที่เกี่ยวข้อง</p>}</aside></div>
   </>;
 }
