@@ -8,6 +8,8 @@ import { checkFlashCompatibility, inspectFlashDevice, installFlashPackage, type 
 export type TestFlashProps = {
   embedded?: boolean;
   projectTitle?: string;
+  projectId?: string;
+  preview?: boolean;
   onBusyChange?: (busy: boolean) => void;
 };
 
@@ -29,7 +31,7 @@ function delay(signal: AbortSignal) {
   });
 }
 
-export default function TestFlash({ onBusyChange }: TestFlashProps = {}) {
+export default function TestFlash({ onBusyChange, projectId, preview }: TestFlashProps = {}) {
   const [phase, setPhase] = useState<Phase>("loading");
   const [message, setMessage] = useState("กำลังโหลดและตรวจเฟิร์มแวร์…");
   const [progress, setProgress] = useState(0);
@@ -46,6 +48,14 @@ export default function TestFlash({ onBusyChange }: TestFlashProps = {}) {
   useEffect(() => {
     mounted.current = true;
     const prefetch = new AbortController();
+    firmware.current = null;
+    queueMicrotask(() => {
+      if (prefetch.signal.aborted) return;
+      setHasFirmware(false);
+      setProgress(0);
+      setPhase("loading");
+      setMessage("กำลังโหลดและตรวจเฟิร์มแวร์…");
+    });
     const supported = supportedBrowser();
     if (!supported) {
       queueMicrotask(() => {
@@ -57,16 +67,16 @@ export default function TestFlash({ onBusyChange }: TestFlashProps = {}) {
       void navigator.serial.getPorts().then((granted) => {
         if (!prefetch.signal.aborted) ports.current = granted.filter(matchesBoard);
       }).catch(() => {});
-      void loadProjectFlashPackage(prefetch.signal).then((loaded) => {
+      void loadProjectFlashPackage(prefetch.signal, projectId === undefined ? undefined : { projectId, preview }).then((loaded) => {
         if (prefetch.signal.aborted) return;
         firmware.current = loaded;
         setHasFirmware(true);
         setPhase("ready");
         setMessage("เฟิร์มแวร์พร้อม กด Flash เพื่อติดตั้ง");
-      }).catch(() => {
+      }).catch((error: unknown) => {
         if (prefetch.signal.aborted) return;
         setPhase("error");
-        setMessage("เตรียมไฟล์ไม่สำเร็จ กรุณาลองใหม่ภายหลัง");
+        setMessage(error instanceof Error ? error.message : "เตรียมไฟล์ไม่สำเร็จ กรุณาลองใหม่ภายหลัง");
       });
     }
     const disconnect = (event: Event) => {
@@ -99,7 +109,7 @@ export default function TestFlash({ onBusyChange }: TestFlashProps = {}) {
       window.removeEventListener("beforeunload", protect);
       document.removeEventListener("click", protectNavigation, true);
     };
-  }, []);
+  }, [projectId, preview]);
 
   async function flash() {
     if (phase === "countdown") { flow.current?.abort(); return; }
@@ -142,15 +152,14 @@ export default function TestFlash({ onBusyChange }: TestFlashProps = {}) {
       startedWriting = true;
       setPhase("writing");
       setMessage("กำลังติดตั้ง อย่าถอดสายหรือออกจากหน้านี้");
-      const result = await installFlashPackage(current, loaded.bytes, (written, total) => {
+      await installFlashPackage(current, loaded.bytes, (written, total) => {
         if (mounted.current && total > 0) setProgress(Math.min(100, Math.floor(written / total * 100)));
       });
       // A verified install may disconnect USB as part of its final reset.
       if (mounted.current) {
         setProgress(100);
         setPhase("success");
-        setMessage(result.reset === "manual-required"
-          ? `ติดตั้งสำเร็จ ${SUPERMINI_BOARD.afterFlash}` : "ติดตั้งสำเร็จแล้ว");
+        setMessage("ติดตั้งสำเร็จ กดปุ่ม RESET บนบอร์ดเพื่อเริ่มใช้งาน โดยไม่ต้องกด BOOT");
       }
     } catch (error) {
       if (signal.aborted && selectedPort.current) ports.current = [];

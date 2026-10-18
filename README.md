@@ -1,186 +1,172 @@
 # Elephant Maker
 
-ต้นแบบเว็บแบ่งปัน DIY ของคนไทย: **ฝากง่าย แชร์สะดวก เปิดแล้วทำตามทีละขั้น**
+เว็บแบ่งปันโปรเจกต์ DIY ของคนไทย: **ฝากง่าย แชร์สะดวก เปิดแล้วทำตามได้**
 
-เว็บจริง (Vercel): https://elephant-maker.vercel.app/
-
-บันทึกสถานะล่าสุดและงานถัดไป: [PROGRESS.md](./PROGRESS.md)
-
-ตั้ง Environment Variable บน Vercel: `NEXT_PUBLIC_SITE_URL=https://elephant-maker.vercel.app` แล้ว redeploy เพื่อให้ metadata ใช้ URL เว็บจริง
+เว็บจริง: https://elephant-maker.vercel.app/
 
 ## เริ่มใช้งาน
 
-แนะนำ Node.js 22+ และ pnpm (Node.js 20 ยัง build ผ่าน แต่ Supabase SDK แจ้ง deprecation)
+ใช้ **Node.js 22+** และ pnpm; Supabase SDK แจ้ง deprecation สำหรับ Node.js 20
 
 ```bash
 pnpm install
 pnpm dev
 ```
 
-เปิด http://localhost:3000
+เปิด http://localhost:3000 ตั้ง `.env.local` (ไม่ commit):
 
-```bash
-pnpm test          # relational mock data และ draft validation
-pnpm typecheck
-pnpm lint
-pnpm build
+```dotenv
+NEXT_PUBLIC_SUPABASE_URL=https://cjrzxvpdayjxopwjbjer.supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<publishable key>
+NEXT_PUBLIC_SITE_URL=http://localhost:3000
 ```
 
-### ทดสอบการกดใช้งานในเบราว์เซอร์
+บน Vercel ใช้ `NEXT_PUBLIC_SITE_URL=https://elephant-maker.vercel.app` แล้ว redeploy Next.js ไม่ต้องใช้ DB password หรือ service-role key ห้ามใส่ `SUPABASE_SERVICE_ROLE_KEY` ใน Next.js env หรือ browser; trusted Edge Function ใช้ built-in key ภายใน Edge เท่านั้น ไม่ต้องเพิ่ม secrets หรือ config จากผู้ใช้
 
-ขณะเปิด `pnpm dev` อยู่ สามารถรันทดสอบ search, guide, ภาพแชร์, wizard, mock login และเมนูมือถือได้:
+## หน้าเว็บและข้อมูลจริง
 
-```bash
-pnpm --package=playwright --shell-mode dlx "node tests/browser-smoke.mjs"
+- `/` — gallery อ่านงานเผยแพร่จาก Supabase ค้นหา/กรองโปรเจกต์ได้; ฐานข้อมูลว่างจะแสดง empty state ไม่เติมการ์ดตัวอย่าง
+- `/projects/{UUID}` — รายละเอียดงานเผยแพร่จาก Supabase
+- `/projects/{UUID}?preview=1` — ดูร่างที่บันทึกแล้ว เฉพาะเจ้าของที่ล็อกอิน
+- `/submit` — ฟอร์มฝากโปรเจกต์ ต้องล็อกอิน
+- `/submit/firmware-guide` — คู่มือเตรียม firmware
+- `/login` — Name/Email/Password หรือ Google ผ่าน Supabase Auth
+- `/account` — โปรไฟล์และงานของบัญชี
+- `/test-flash` — เครื่องมือ debug firmware local/private จริง ไม่ใช่โปรเจกต์ทดสอบใน gallery
+
+ไม่มี `src/data/mock-db.json`, `/login/demo` หรือ `src/lib/drafts.ts` และไม่เก็บฟอร์มเป็น localStorage draft
+
+## ฟอร์ม 5 ส่วน
+
+1. **Hero** — ชื่อ หมวด ภาพปก/ภาพประกอบ MCU firmware และไฟล์โมเดล
+2. **Summary** — สรุปแบบ plain text
+3. **Materials** — ชื่อวัสดุ จำนวน ราคา และลิงก์
+4. **Content** — บล็อกข้อความ Markdown ภาพ และ PDF จัดลำดับได้
+5. **Contact** — LINE, อีเมล, Facebook, โทรศัพท์, GitHub
+
+ปุ่มท้ายฟอร์มมีเพียง **Save / Preview / Deploy**:
+
+- **Save** บันทึก `project_drafts` ส่วนตัว ข้อมูลยังไม่ครบได้ การแก้งานที่ live แล้วไม่ถอนเผยแพร่และไม่รั่วไปยังหน้าสาธารณะ
+- **Preview** บันทึกแล้วเปิด `/projects/{UUID}?preview=1` เฉพาะเจ้าของ
+- **Deploy** ตรวจข้อมูลและไฟล์ก่อน snapshot ร่างลง `projects.content_data` พร้อมวัสดุใน DB แบบ atomic แล้วเปิดงานเป็น public
+
+### Upload และ firmware
+
+Browser อัปโหลด bytes ตรงไป private bucket `project-assets` ผ่าน signed upload URL ไม่ส่งไฟล์ผ่าน Next.js API จึงหลีกเลี่ยงเพดาน request body 4.5 MB ของ Next.js/Vercel API เส้นทาง API รับเฉพาะ JSON สำหรับเตรียม/ลงทะเบียนไฟล์และบันทึกงาน
+
+| ไฟล์ | ขนาดสูงสุดต่อไฟล์ |
+| --- | --- |
+| ภาพ JPG/PNG/WebP | 8 MiB (8,388,608 bytes) |
+| MCU `.bin` | 4 MiB (4,194,304 bytes) |
+| โมเดล STL/3MF หรือ PDF | 50 MiB (52,428,800 bytes) |
+
+MCU รองรับเฉพาะ **ESP32-C3 SuperMini** และ merged `.bin` ที่ผ่าน validation ฝั่ง backend และ runtime ก่อนแฟลช ไม่ compile `.ino` และไม่รองรับบอร์ดอื่น การมีนามสกุล `.bin` ไม่ได้ยืนยันความเข้ากันได้
+
+Server mint path แบบ immutable `ownerUUID/projectUUID/fileUUID.ext` ไม่ upsert ทับไฟล์เดิม Authenticated อัปโหลด Storage แบบ INSERT สำหรับ UUID ใหม่เท่านั้น ไม่มี UPDATE/DELETE และไม่มีสิทธิ์ INSERT/UPDATE/DELETE metadata ใน `files`
+
+Trusted Edge Function `finalize-project-asset` **ACTIVE deployed version 2** ตรวจ actual Storage info (size/MIME), bytes, image magic และ firmware SHA-256/chip/size ก่อนเรียก service-only `register_project_asset` RPC ลงทะเบียนแบบ atomic จำกัด 100 ไฟล์ต่อโปรเจกต์ Metadata ที่ลงทะเบียนแล้ว immutable ก่อนส่ง firmware ไป Flash ฝั่ง server ตรวจ MCU ขนาดไม่เกิน 4 MiB และ ESP32-C3 ซ้ำ แล้ว runtime ตรวจอีกครั้ง
+
+Function ใช้ `verify_jwt: false` แต่ไม่ได้เปิด anonymous: ตรวจ strict Bearer token ด้วย `auth.getUser()` และตรวจเจ้าของเอง ใช้ built-in `SUPABASE_SERVICE_ROLE_KEY` เฉพาะใน Edge ไม่ต้องตั้ง secret เพิ่ม ลิงก์อ่านไฟล์ signed อายุ **300 วินาที**; public authorization ต้องตรง published snapshot ทั้ง id/path/size/MIME/hash ไม่ใช่ทุกไฟล์ใต้ project path
+
+Cleanup มี **durable retry**: ก่อน Save/Deploy เก็บรายการไฟล์ที่ระบุว่าลบหรือเคยบันทึกไว้ก่อนหน้าลง `project_asset_cleanup_queue` หากเตรียมคิวไม่สำเร็จจะไม่บันทึก จากนั้นหลังบันทึกสำเร็จจึงขอ Edge ล้าง โดย RPC ตรวจว่าไม่มี draft/live อ้างอิงก่อน retire metadata
+
+`retired_project_assets` tombstones กัน re-register race และเก็บ `storage_removed_at` ไว้เป็น null จนลบ Storage สำเร็จ Edge v2 ลองลบรายการค้างเป็น batch ละ 100 แล้วจึง mark สำเร็จ Save/Deploy ครั้งถัดไป retry ทั้งคิวและ tombstones แม้ไม่มีไฟล์ใหม่ให้ลบ Cleanup หลังบันทึกยังอาจล้มเหลวได้โดยไม่ทำให้ Save ที่สำเร็จย้อนกลับ ไม่มี background worker/scheduler ใน flow นี้ และไม่ใช่ total cleanup: unregistered/failed/orphan uploads ไม่ถูกกวาดล้างอัตโนมัติ
+
+Signed URL เป็น bearer capability และอาจยังใช้ได้จนหมดอายุหลังเปลี่ยนสิทธิ์ ห้ามอัปโหลด credentials; การตรวจไฟล์ไม่ใช่ antivirus หรือการรับรองความปลอดภัยของฮาร์ดแวร์
+
+## โครงสร้างที่เกี่ยวข้อง
+
+```text
+src/components/submit-form.tsx       ฟอร์ม 5 ส่วน
+src/lib/submission-types.ts          document/asset/material/contact types
+src/lib/submission-validation.ts     validation และ upload limits
+src/lib/submission-client.ts         Save และ browser direct signed upload
+src/lib/submission-server.ts         auth/ownership, Storage checks, persistence
+src/lib/submission-http.ts           JSON/Origin checks และ private responses
+src/lib/data.ts                      Supabase gallery/public detail queries
+src/app/api/projects/route.ts        POST Save/Deploy
+src/app/api/projects/[id]/assets/route.ts            POST prepare/complete upload
+src/app/api/projects/[id]/assets/[assetId]/route.ts  GET authorized asset
+src/app/api/projects/[id]/firmware/route.ts          GET firmware package
+supabase/functions/finalize-project-asset/  trusted Deno finalizer/cleanup
+supabase/migrations/                 schema/RLS/publication workflow
 ```
 
-ใช้ Microsoft Edge ที่ติดตั้งใน Windows เป็นค่าเริ่มต้น ไม่เพิ่ม dependency ในแอป แต่ครั้งแรก pnpm จะดาวน์โหลด Playwright ลง cache เปลี่ยน browser channel ได้ด้วย `PLAYWRIGHT_CHANNEL` และ URL ด้วย `TEST_BASE_URL`
+## Auth และ Supabase
 
-## หน้าเว็บ
+Migrations `20261017133142_project_submissions.sql`, `20261017140338_project_asset_hardening.sql` และล่าสุด `20261017233536_project_asset_cleanup_queue.sql` **APPLIED REMOTE** ตรงกับโปรเจกต์ `cjrzxvpdayjxopwjbjer` ไม่มีการ insert fake posts/users; อย่ารัน migration ซ้ำหรือรัน SQL fixtures บน production
 
-- `/` — การ์ดโปรเจกต์ ค้นหาชื่อ/ปัญหา/แท็ก หมวด งบ ความยาก ความพร้อม และเรียงลำดับ
-- `/projects/k-line-read-only-demo` — ตัวอย่างหน้าคู่มือ วัสดุ ผู้สร้าง ขั้นตอน และแชร์
-- `/projects/test-esp32c3` — การ์ด mock **เทสesp32c3** ใช้รูปบอร์ดจริง ปุ่ม Flash เปิดหน้าต่าง 3 ส่วน: ขั้นตอน BOOT/RESET, กล่องสถานะ และปุ่ม Flash
-- `/submit` — ฟอร์ม 3 ขั้น เลือกรูปปก ดูตัวอย่าง บันทึกและเปิดร่างใน localStorage
-- `/submit/firmware-guide` — คู่มือเตรียม binary และข้อมูล manifest โดยไม่เดา offset
-- `/login` — สมัคร/เข้าสู่ระบบด้วยชื่อ Email Password หรือ Google ผ่าน Supabase ไม่มี Facebook login
-- `/account` — ตรวจสมาชิกจาก Supabase แสดงโปรไฟล์และร่างของบัญชี
-- `/login/demo` — sandbox สมาชิกจำลองเดิม ไม่มีสิทธิ์เข้าถึงข้อมูลจริง
+Public schema ปัจจุบันมี **13 ตาราง** รวม `project_drafts`, `retired_project_assets` และ `project_asset_cleanup_queue` ดูรายการและสิทธิ์ในเอกสาร Supabase
 
-## ทดลองแฟลช ESP32-C3
+สมัครด้วย **Name + Email + Password** ชื่อไทยและชื่อซ้ำได้ ไม่มี username Google ใช้ชื่อ provider โดยตรง public profile ใช้ `/u/UUID` ไม่เปิดเผย Auth email อัตโนมัติ ต้องคง email confirmation; ตรวจ SMTP, Google OAuth, callback/redirect allowlist และ recovery ตาม [supabase/SETUP.md](supabase/SETUP.md)
 
-เปิด `/test-flash` บน Chrome/Edge บนคอม ผ่าน HTTPS หรือ localhost เป็นพื้นที่ทดลอง ยังไม่ใช่ระบบติดตั้งสำหรับคนทั่วไปที่ผ่านการทดสอบฮาร์ดแวร์แล้ว
+Browser/server ใช้ helpers ใน `src/lib/supabase/` และ typed `database.types.ts` ส่วน `src/proxy.ts` refresh session ด้วย `getClaims()` พร้อม cookies/cache headers Proxy ไม่ใช่ authorization: server ตรวจผู้ใช้/เจ้าของและ RLS เสมอ ไม่ใช้ `getSession()` เป็นหลักฐานฝั่ง server เมื่อใช้ server client กับ cache components ให้ทำงานใต้ `<Suspense>` และไม่ cache session ข้ามผู้ใช้
 
-1. เปิดหน้าต่าง Flash ระบบเตรียมไฟล์และคำแนะนำของบอร์ดไว้ให้ ไม่มีตัวเลือกบอร์ดหรือไฟล์สำหรับผู้ติดตั้ง
-2. เสียบ USB กด BOOT ค้าง → กดแล้วปล่อย RESET → ปล่อย BOOT แล้วกด Flash ครั้งแรกเบราว์เซอร์ให้เลือกพอร์ต; ถ้ามีพอร์ตที่เคยอนุญาตตรงกับ USB ของบอร์ดเพียงตัวเดียว ระบบใช้พอร์ตนั้น
-3. ระบบตรวจชิป revision ความจุ Flash สถานะ security และความถูกต้องของไฟล์ก่อนเขียน เมื่อผ่านจะนับถอยหลัง 3 วินาที ปุ่มเดิมใช้ยกเลิกได้
-4. ใช้ `eraseAll: false` เขียน bootloader/partition table/app ตามช่วงข้อมูลจริง ไม่เขียน FF ข้ามช่องว่างทับ NVS รีเซ็ตเฉพาะ otadata เมื่อมี เพื่อไม่เลือก OTA เก่า ตรวจ MD5 หลังเขียน ไม่แก้ eFuse
-5. หลังตรวจข้อมูลผ่าน ระบบลองรีเซ็ตให้ หากทำไม่ได้จะแจ้งกด RESET โปรแกรมเดิมในพื้นที่เป้าหมายถูกแทนที่ แต่ไม่ล้าง Flash ทั้งชิป กล่องแสดงสถานะติดตั้ง ไม่ใช่ตัวอ่าน Serial ของแอปหลังบูต
+Security advisor ปัจจุบันเตือน **Auth leaked password protection disabled**: [แนวทางเปิด password protection](https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection) ส่วน performance advisor แจ้ง unused indexes ระดับ info เนื่องจาก DB ยังว่าง: [รายละเอียด](https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index) ให้คง indexes ไม่ลบทิ้งเพราะยังไม่มี workload
 
-คำแนะนำตามบอร์ดอยู่ใน `src/lib/flash-boards.ts` แยก error ชุดไฟล์, การเชื่อมต่อ และการเขียน: ปัญหาเข้าโหมดดาวน์โหลดแนะนำ BOOT → RESET → ปล่อย BOOT; ปัญหาเปิดพอร์ตแนะนำปิด Serial Monitor ส่วนปัญหาระหว่างเขียนต้องถือว่าอาจเขียนไปแล้วบางส่วน ไม่แสดงว่า Flash ยังไม่เปลี่ยน
+รายละเอียด schema/RLS และข้อจำกัด: [supabase/README.md](supabase/README.md)
 
-ไฟล์ไม่อัปโหลดขึ้นเซิร์ฟเวอร์ ไม่ build firmware และไม่อ่าน `secrets.h` อัตโนมัติ โปรเจกต์ `ESP32_C3_CHECK` ฝังข้อมูล Wi-Fi ใน binary ได้ จึงต้องเปลี่ยนเป็นข้อมูลทดสอบก่อนแจกไฟล์ ไฟล์แบบ OTA-only ต้องมี ota_0 และ otadata ที่อยู่ในไฟล์เป็น FF ระบบจะรีเซ็ตเฉพาะ OTA metadata เพื่อเริ่มจาก ota_0 ไม่ล้าง Flash ทั้งชิป
+## ทดลองแฟลช ESP32-C3 แบบ local/private
 
-### เตรียมชุดจากผล build (ทำครั้งเดียว หรือเมื่อ firmware เปลี่ยน)
+`/test-flash` ใช้ Chrome/Edge desktop ผ่าน HTTPS หรือ localhost เป็น debug utility ที่ยังต้องทดสอบฮาร์ดแวร์จริง ไม่ใช่งานเผยแพร่ใน gallery
 
-รันใน `ESP32_C3_CHECK` หลัง build เพื่อสร้าง metadata ของ offset จริง:
+หลัง build ในโปรเจกต์ `ESP32_C3_CHECK` สร้าง metadata ของ offset จริง:
 
 ```bash
 pio project metadata --json-output-path .pio/build/esp32c3/project-metadata.json
 ```
 
-รันใน `elephant-maker`:
+แล้วรันใน `elephant-maker`:
 
 ```bash
 pnpm prepare:test-flash "C:\MCU\ESP32\ESP32_C3_CHECK\.pio\build\esp32c3"
 pnpm dev --hostname 127.0.0.1
 ```
 
-เปิด http://localhost:3000/test-flash ชุดจริงเก็บใน `.local-firmware/esp32-c3-check/` ซึ่งกันออกจาก Git และ Vercel ไม่ใช่ `public/` API `/api/test-flash/esp32-c3-check` เปิดเฉพาะ development ที่ loopback พร้อม same-origin header และตรวจ SHA-256 ทุกครั้ง **production และ Vercel ปฏิเสธเสมอ** จึงไม่เผยไฟล์ที่อาจมี Wi-Fi credentials
+ชุดเก็บใน `.local-firmware/esp32-c3-check/` กันออกจาก Git/Vercel ไม่ใช่ `public/` API `/api/test-flash/esp32-c3-check` เปิดเฉพาะ development loopback พร้อม same-origin header ตรวจ SHA-256 ทุกครั้ง **production/Vercel ปฏิเสธเสมอ** ไม่อัปโหลดชุด private นี้ ไม่อ่าน `secrets.h` หรือ build firmware อัตโนมัติ Binary อาจฝัง Wi-Fi credentials ต้องเปลี่ยนเป็นข้อมูลทดสอบก่อนแจก
 
-ตัวเตรียมไฟล์อ่าน offset bootloader/table จาก PlatformIO metadata และ app จาก partition table ตรวจ image checksums/hashes ก่อนสร้าง merged binary โดยเว้น otadata เป็น FF ไม่มี boot_app0 และไม่มีไฟล์จากบอร์ดจริง ไม่รับ app-only, encrypted partitions หรือ app สำรองอื่น
+ตัวเตรียมอ่าน offset bootloader/table จาก PlatformIO metadata และ app จาก partition table ตรวจ checksums/hashes ก่อน merge เว้น otadata เป็น FF ไม่มี boot_app0 ไม่รับ app-only, encrypted partitions หรือ app สำรองอื่น
 
-หน้า experimental นี้มีโปรเจกต์ทดสอบ local หนึ่งรายการ ยังไม่ใช่ระบบเผยแพร่ firmware สาธารณะ บน Vercel จะไม่ติดตั้งชุด private นี้ และไม่มีช่องเลือกไฟล์เองในหน้าต่างแบบง่าย
+1. เปิด Flash เสียบ USB กด BOOT ค้าง → กดแล้วปล่อย RESET → ปล่อย BOOT แล้วกด Flash ครั้งแรกเลือกพอร์ต; พอร์ตที่เคยอนุญาตและตรงบอร์ดเพียงตัวเดียวใช้ซ้ำได้
+2. ตรวจ chip/revision/flash capacity/security และไฟล์ แล้วนับถอยหลัง 3 วินาที ยกเลิกได้ก่อนเขียน
+3. ใช้ `eraseAll: false` เขียนช่วง bootloader/partition/app จริง ไม่เขียน FF ข้ามช่องว่างทับ NVS รีเซ็ตเฉพาะ otadata เมื่อมี ตรวจ MD5 หลังเขียน ไม่แก้ eFuse
+4. ลองรีเซ็ตหลังเสร็จ หากไม่ได้ให้กด RESET โปรแกรมในช่วงเป้าหมายถูกแทนที่แต่ไม่ล้างทั้งชิป กล่องสถานะไม่ใช่ Serial Monitor ของแอปหลังบูต
 
-ทดสอบ UI โดยไม่เข้าถึงฮาร์ดแวร์:
+ปัญหาเปิดพอร์ตให้ปิด Serial Monitor; ปัญหาระหว่างเขียนอาจเขียนไปแล้วบางส่วน คำแนะนำตามบอร์ดอยู่ใน `src/lib/flash-boards.ts` ก่อนใช้งานจริงต้องตรวจไดรเวอร์, firmware trust และความปลอดภัยของวงจร งานรถต้องมีการตรวจคุณภาพเพิ่มเติม
+
+## ทดสอบ
 
 ```bash
-# Modal บนการ์ดโปรเจกต์ (ขณะ pnpm dev ทำงาน; mock API/picker ไม่แตะฮาร์ดแวร์)
-pnpm --package=playwright --shell-mode dlx "node tests/browser-project-flash.mjs"
-# ขั้นตอนอัตโนมัติ / ยกเลิก / ถอดสาย ใช้เฟิร์มแวร์และอุปกรณ์จำลอง
+pnpm test
+pnpm typecheck
+pnpm lint
+pnpm build
+pnpm --package=@electric-sql/pglite --shell-mode dlx "node tests/schema-smoke.mjs"
+pnpm --package=esbuild --package=playwright --shell-mode dlx "node tests/browser-submission.mjs"
+```
+
+- `pnpm test` รวม submission validation/routes และ `tests/asset-finalizer.test.mjs` พร้อม Auth/Supabase/flash tests ไม่ระบุจำนวน tests ตายตัว
+- Root `tsconfig.json` exclude `supabase/functions` เพราะเป็น Deno runtime แยกจาก Next.js typecheck
+- PGlite รัน **ทุก migration** แล้วทดสอบ final RLS และ `supabase/tests/submissions.sql` รวม draft isolation/deployment/assets และตรวจ rollback ของ fixtures ไม่ใช่ Supabase Auth/Storage HTTP integration
+- `browser-submission.mjs` ใช้ esbuild + Playwright **mock harness** ตรวจฟอร์มและ flow ไม่ใช่ real cloud E2E
+
+ขณะเปิด `pnpm dev` ใช้ public smoke test ได้ ผลที่ถูกต้องอาจเป็น gallery ว่าง ไม่มีจำนวนการ์ดหรือ sample page ตายตัว:
+
+```bash
+pnpm --package=playwright --shell-mode dlx "node tests/browser-smoke.mjs"
+pnpm --package=playwright --shell-mode dlx "node tests/browser-project-detail.mjs"
+pnpm --package=esbuild --package=playwright --shell-mode dlx "node tests/browser-project-flash.mjs"
 pnpm --package=esbuild --package=playwright --shell-mode dlx "node tests/browser-test-flash.mjs"
-# รันด้วย test server แยกหลัง pnpm build
+# ใช้ test server แยกหลัง pnpm build
 pnpm --package=esbuild --package=playwright --shell-mode dlx "node tests/with-test-server.mjs"
 ```
 
-## สิ่งที่เป็น mock
+`browser-project-flash.mjs` เป็น isolated harness ของ real project-flash wrapper ไม่ต้อง seed test project ใน gallery ส่วน standalone `/test-flash` ยังคงเป็น local/private debug utility จริง
 
-ข้อมูลสมาชิกและผลงานทั้งหมดเป็นตัวอย่าง ไม่ใช่ผลงานจริงหรือคู่มือที่ผ่านการทดสอบ โดยเฉพาะตัวอย่าง K-Line **ไม่ควรนำไปเชื่อมต่อ ECU จริง**
+ขอบเขตที่ตรวจแล้วตามสถานะงาน: API tests/fake backend/PGlite, remote Edge ที่ไม่ส่ง auth ตอบ 401 และ live gallery ว่าง ไม่ใช่ authenticated cloud end-to-end upload/Save/Deploy test
 
-- หน้าโปรเจกต์ยังอ่าน mock JSON ฟอร์มยังไม่ส่งงานเข้า DB และไม่มีการเผยแพร่งานจริง
-- ร่างเก็บเฉพาะเบราว์เซอร์นั้น ไม่ซิงก์ และอาจหายเมื่อเคลียร์ข้อมูล
-- รูป/ไบนารีที่เลือกเก็บเพียง metadata ไม่อัปโหลด ไม่เก็บ bytes ใน localStorage; รูป preview ต้องเลือกใหม่เมื่อเปิดร่าง
-- ไฟล์ในโปรเจกต์เป็น metadata ไม่มี URL ดาวน์โหลด ไม่มี binary ใช้งานจริง
-- ปุ่มแฟลชในหน้าโปรเจกต์ตัวอย่างอื่นยังปิดไว้; **เทสesp32c3** และ `/test-flash` ใช้เครื่องมือ Web Serial จริง ตรวจบอร์ดแล้วนับถอยหลังก่อนติดตั้ง modal ใช้ native dialog และไม่ให้ปิดระหว่างโหลดชุด/ตรวจบอร์ด/เขียน รวมถึงช่วง cleanup
-- บัญชีจำลองไม่ใช่ระบบสิทธิ์หรือการยืนยันตัวตน ไม่มี token
-- ภาพประกอบ SVG อยู่ใน `public/images` รูปบอร์ดที่ผู้ใช้ให้มาอยู่ใน `public/board/esp32c3Supermini.webp` ไม่โหลดภาพหรือฟอนต์ภายนอก
+Browser tests ใช้ Microsoft Edge บน Windows เป็นค่าเริ่มต้น เปลี่ยนได้ด้วย `PLAYWRIGHT_CHANNEL`/`TEST_BASE_URL`; dlx ดาวน์โหลด dependencies ลง cache การจำลอง API/picker/device ไม่ได้ยืนยันการแฟลชบอร์ดจริง
 
-## โครงสร้าง
+## ธีมและการแชร์
 
-```text
-src/app/          Next.js App Router, metadata และ OG image
-src/components/   หน้า explorer, wizard, guide, share และ mock login
-src/data/mock-db.json
-src/lib/types.ts  relational schema (TypeScript)
-src/lib/data.ts   query layer สำหรับข้อมูลเผยแพร่
-src/lib/drafts.ts validation และ local draft storage
-public/images/    ภาพประกอบในเครื่อง
-tests/mock.test.mjs
-```
-
-ตาราง mock: `profiles`, `projects`, `steps`, `materials`, `files`, `firmwareReleases`, `firmwareParts`, `tags`, `project_tags`
-
-สถานะ `draft/published` แยกจากความพร้อม `showcase/ready` และ `ready` **ไม่ใช่การรับรองความปลอดภัย** ฟอร์มร่างอนุญาตข้อมูลไม่ครบ; ก่อนระบบจริงเผยแพร่ต้องมีรูป สิทธิ์การใช้ ข้อมูลความปลอดภัย และ validation ฝั่ง server ตามประเภทงาน
-
-## เปลี่ยนสีธีม
-
-แก้ palette ใน `:root` ของ `src/app/globals.css` จุดเดียว:
-
-- `--background`, `--surface`, `--surface-soft` — พื้นหลัง
-- `--foreground`, `--muted` — ตัวอักษร
-- `--brand` — สีแบรนด์/โลโก้/แบนเนอร์
-- `--accent`, `--accent-hover`, `--accent-foreground` — ปุ่มและจุดเน้น
-- `--border` — เส้นขอบ
-- `--warning-*`, `--danger-*`, `--success*` — สีสถานะแยกจากแบรนด์
-- `--share-*` — สีภาพแชร์ อ้างอิงสีแบรนด์โดยค่าเริ่มต้น
-
-หน้าเว็บและโลโก้ใช้ CSS variables; การ์ด PNG อ่านค่าจาก CSS ของเบราว์เซอร์ ส่วน OG image อ่าน palette เดียวกันผ่าน `src/lib/theme.ts` เพราะตัว renderer ไม่มี CSS cascade สีในไฟล์ภาพประกอบ `public/images/*.svg` เป็นสีของชิ้นงาน ไม่ใช่สี UI จึงไม่เปลี่ยนตามธีม
-
-## การแชร์และ deploy
-
-หน้ารายละเอียดมีคัดลอกลิงก์/ข้อความ พร้อมดาวน์โหลดการ์ด PNG ที่มีเครดิตผู้สร้าง และ OG image อัตโนมัติ ภาพ OG ตอนนี้ใช้ชื่อ slug ภาษาอังกฤษเพื่อไม่ต้องโหลดฟอนต์ไทยภายนอก ส่วนข้อความแชร์และการ์ด PNG เป็นภาษาไทย
-
-ตั้ง `NEXT_PUBLIC_SITE_URL` เป็น URL HTTPS จริงก่อน build/deploy เพื่อให้ absolute metadata URL ถูกต้อง (ค่าเริ่มต้น localhost) ตัวอย่างอยู่ใน `.env.example` ลิงก์ localhost แชร์ให้คนอื่นไม่ได้และแพลตฟอร์มอาจแคชพรีวิว
-
-## Supabase: เชื่อมต่อพื้นฐานแล้ว
-
-ติดตั้ง `@supabase/supabase-js` และ `@supabase/ssr` แล้ว ตั้งค่าใน `.env.local` (ไม่ commit):
-
-```dotenv
-NEXT_PUBLIC_SUPABASE_URL=<project URL>
-NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<publishable key>
-```
-
-ไม่ต้องใช้รหัส DB หรือ service-role key กับ client เหล่านี้ Publishable key ใช้ใน browser ได้ แต่ทุกตารางที่เปิดให้เข้าถึงต้องมี RLS/policies ที่ถูกต้อง
-
-- Browser: `import { createClient } from '@/lib/supabase/client'` แล้วเรียก `createClient()`
-- Server: `import { createClient } from '@/lib/supabase/server'` แล้วเรียก `await createClient()` ใน Server Component/Action/Route Handler
-- `src/proxy.ts` และ `src/lib/supabase/proxy.ts` refresh session ด้วย `getClaims()` ส่ง cookies กลับทั้ง request และ response และคง cache headers จาก SSR
-
-Next.js 16 ใช้ **proxy.ts** แทน middleware.ts การสร้าง client เพียงอย่างเดียวไม่ refresh session จึงต้องเรียก `getClaims()` ด้วย Proxy นี้ยังไม่ใช่ route protection ต้องตรวจ claims/สิทธิ์และ RLS ในส่วนที่อ่าน/เขียนข้อมูลสมาชิกเสมอ อย่าใช้ `getSession()` เป็นหลักฐานยืนยันตัวตนฝั่ง server
-
-เปิด `cacheComponents`/`partialPrefetching` อยู่ ดังนั้นเมื่อใช้ server client ในหน้า ให้เรียกจาก child component ใต้ `<Suspense>` และอย่า cache ข้อมูล session ข้ามผู้ใช้
-
-ระบบสมาชิกใช้ Supabase Auth และ Google OAuth มี 10 ตารางพร้อม RLS, profile trigger, private Storage bucket/policies และ typed clients และ apply migration บน cloud แล้ว ผู้ใช้ตั้งค่า Google provider ผ่าน Dashboard แล้ว ส่วน SMTP/Redirect URLs ให้ตรวจตาม [supabase/SETUP.md](supabase/SETUP.md)
-
-Schema รองรับขั้นตอนข้อความอย่างเดียวหรือไฟล์อย่างเดียว ชื่อขั้นตอนเว้นว่างได้ `ready` ต้องมีอย่างน้อยหนึ่งขั้นตอนและทุกขั้นตอนมีคำอธิบายที่ไม่ว่างหรือไฟล์แนบ ไม่บังคับวัสดุ รุ่นอุปกรณ์ หรือ `compatibility_notes`; `contacts` โปรเจกต์เป็น optional JSON (`line`/`facebook`/`github`) ไฟล์ทั่วไปจำกัด 50 MiB และ firmware 16 MiB โดย bucket จำกัด 50 MiB รองรับวิดีโอและ Markdown ด้วย UI อัปโหลดยังไม่เชื่อมต่อ
-
-`/account` ตรวจผู้ใช้ผ่าน `getUser()` และอ่านเฉพาะโปรไฟล์/ร่างของตนเอง Callback ตรวจปลายทางภายในเว็บและแลก PKCE code; signout รับ POST พร้อมตรวจ Origin หน้า login ตรวจ Google provider settings ก่อน redirect ไม่แสดง provider อื่น
-
-หน้าโปรเจกต์ยังใช้ JSON และฟอร์มยังเป็น local draft ไม่อัปโหลดงานหรือไฟล์เข้า DB อัตโนมัติ ไม่มี service-role key ในแอป
-
-### ชื่อสมาชิก (ไม่มี username)
-
-สมัครด้วย **Name + Email + Password** ใช้ชื่อแสดงผลช่องเดียว รองรับภาษาไทยและชื่อซ้ำ Google ใช้ชื่อเดิมจาก provider โดยตรง ไม่ต้อง setup/claim ชื่อ โปรไฟล์สาธารณะใช้ `/u/UUID` (`profiles.id` ของสมาชิกภายใน) ไม่ใช่ username หรือ email และไม่เปิดเผย Auth email
-
-Migration `supabase/migrations/20261017090152_remove_member_usernames.sql` ลบ username โดยรักษาข้อมูลโปรไฟล์เดิมและ RLS และ apply บน remote แล้ว; migration เพิ่ม username เก่าเก็บเป็นประวัติ หน้าเว็บใช้ชื่อเดียวและไม่บังคับ onboarding แล้ว
-
-### ตรวจ schema และ RLS ในเครื่อง
-
-```bash
-pnpm --package=@electric-sql/pglite --shell-mode dlx "node tests/schema-smoke.mjs"
-```
-
-รัน migration และ `supabase/tests/rls.sql` ใน PostgreSQL จำลอง ตรวจ owner/nonowner/anon, storage path, composite FK และ rollback โดยไม่ใช้ DB credentials การทดสอบนี้ไม่แทนการทดสอบ Supabase Auth/Storage API จริง รายละเอียด security assumptions อยู่ใน [supabase/README.md](supabase/README.md)
-
-ก่อนเปิดการแฟลชจริง: ทดสอบ HTTPS/Web Serial/บอร์ด/ไดรเวอร์ ตรวจ firmware trust และผลของการลบข้อมูล รวมถึงเกณฑ์ moderation ของงานรถ มีเพียงไฟล์ `.bin` หรือ chip detection ไม่พอยืนยันความเข้ากันได้
+แก้ palette ใน `:root` ของ `src/app/globals.css`; OG renderer ใช้ `src/lib/theme.ts` หน้าโปรเจกต์มีเครื่องมือแชร์และ OG metadata ตั้ง `NEXT_PUBLIC_SITE_URL` เป็น HTTPS production ก่อน build ลิงก์ localhost แชร์สาธารณะไม่ได้และแพลตฟอร์มอาจแคช preview

@@ -1,14 +1,13 @@
 import assert from 'node:assert/strict';
-import { launch, origin, mockApi, mockSerial, ready, shape } from './simple-flash-harness.mjs';
+import { launch, mockApi, ready, shape, buildHarness, harnessPage } from './simple-flash-harness.mjs';
 
 const browser = await launch();
-const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+const script = await buildHarness({ modal: true });
+const page = await harnessPage(browser, script, [], { skipReady: true });
+await page.setViewportSize({ width: 1440, height: 1000 });
 const errors = [];
 page.on('pageerror', e => errors.push(e.message));
-await mockSerial(page);
-
-await mockApi(page);
-const dialog = page.getByRole('dialog', { name: 'ติดตั้ง · เทสesp32c3', exact: true });
+const dialog = page.getByRole('dialog', { name: 'ติดตั้ง · Test project', exact: true });
 const opener = page.locator('button[aria-haspopup="dialog"]', { hasText: /^Flash$/ });
 const close = dialog.getByRole('button', { name: 'ปิดหน้าต่างแฟลช', exact: true });
 async function modal() {
@@ -19,11 +18,8 @@ async function closed() {
   assert.equal(await opener.evaluate(node => node === document.activeElement), true);
 }
 try {
-  await page.goto(origin);
-  const card = page.locator('.project-card').filter({ has: page.getByRole('heading', { name: 'เทสesp32c3', exact: true }) });
-  assert.equal(await card.count(), 1);
-  await card.getByRole('heading', { name: 'เทสesp32c3', exact: true }).click();
-  await page.waitForURL('**/projects/test-esp32c3');
+  assert.equal(await page.evaluate(() => window.flashMock.gets), 0);
+  assert.equal(await page.evaluate(() => window.flashMock.requests.length), 0);
   await opener.click();
   await modal();
   assert.equal(await dialog.getByRole('heading').evaluate(node => node === document.activeElement), true);
@@ -36,7 +32,7 @@ try {
   for (const key of ['Tab', 'Tab', 'Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab']) {
     await page.keyboard.press(key);
     assert.equal(await dialog.evaluate(node => node.contains(document.activeElement) || document.activeElement === document.body), true);
-        assert.equal(await opener.evaluate(node => node === document.activeElement), false);
+    assert.equal(await opener.evaluate(node => node === document.activeElement), false);
   }
   await page.keyboard.press('Escape');
   await closed();
@@ -75,12 +71,36 @@ try {
         overflow: node.scrollWidth > node.clientWidth || document.documentElement.scrollWidth > innerWidth };
     });
     assert.deepEqual(bounds, { fits: true, overflow: false });
+    const padding = await dialog.evaluate(node => [node.querySelector('header'), node.querySelector(':scope > div')].map(element => {
+      const style = getComputedStyle(element);
+      return [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft].map(parseFloat);
+    }));
+    assert.deepEqual(padding, Array.from({ length: 2 }, () => Array(4).fill(width >= 640 ? 24 : 16)));
+    assert.equal(await dialog.evaluate(node => node.getBoundingClientRect().width <= 672), true);
+    await shape(dialog);
   }
   await page.keyboard.press('Escape');
   await closed();
-  await page.goto(`${origin}/projects/k-line-read-only-demo`);
-  assert.equal(await page.getByRole('button', { name: 'Flash', exact: true }).isDisabled(), true);
-  assert.equal(await page.locator('[aria-haspopup="dialog"]').count(), 0);
+
+  await opener.click();
+  await ready(dialog);
+  await dialog.getByRole('button', { name: 'Flash', exact: true }).click();
+  await page.waitForFunction(() => window.flashMock.requests.length === 2);
+  await page.evaluate(() => window.flashMock.choose());
+  await dialog.getByRole('log').filter({ hasText: '3 วินาที' }).waitFor();
+  for (const phase of ['countdown', 'writing']) {
+    if (phase === 'writing') await dialog.getByRole('log').filter({ hasText: '25%' }).waitFor();
+    assert.equal(await close.isDisabled(), true);
+    await close.evaluate(node => node.click());
+    await page.keyboard.press('Escape');
+    await modal();
+  }
+  assert.equal(await page.evaluate(() => window.flashMock.installs), 1);
+  await page.evaluate(() => window.flashMock.finish());
+  await dialog.getByRole('log').filter({ hasText: 'ติดตั้งสำเร็จ' }).waitFor();
+  await close.click();
+  await closed();
+  assert.equal(await page.evaluate(() => window.flashMock.opens), 0);
   assert.deepEqual(errors, []);
-  console.log('PASS project native modal / focus trap + restoration / native Escape / busy close lock / stale firmware gate / responsive / legacy gate (all API + serial mocked)');
+  console.log('PASS isolated real ProjectFlash + TestFlash / native modal focus + restoration / native Escape / busy close lock / stale firmware gate / no inputs + three parts / responsive bounds + real utility padding (no projects, DB or hardware)');
 } finally { await browser.close(); }

@@ -8,7 +8,7 @@ import { ElephantMark, Icon } from "./icons";
 
 const navigation = [
   { href: "/#explore", label: "สำรวจโปรเจกต์", icon: "cube" },
-  { href: "/account", label: "ผลงานของฉัน", icon: "book" },
+
   { href: "/submit", label: "ฝากผลงาน", icon: "plus" },
   { href: "/submit/firmware-guide", label: "คู่มือเฟิร์มแวร์", icon: "chip" },
 ] as const;
@@ -16,7 +16,8 @@ const navigation = [
 export function SiteHeader() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
-  const [signedIn, setSignedIn] = useState(false);
+  const [member, setMember] = useState<{ id: string; name: string } | null>(null);
+  const [profile, setProfile] = useState<{ id: string; name: string } | null>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const firstLinkRef = useRef<HTMLAnchorElement>(null);
 
@@ -26,13 +27,41 @@ export function SiteHeader() {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (active) setSignedIn(Boolean(session?.user));
+      if (!active) return;
+      const user = session?.user;
+      const name = user?.user_metadata?.name ?? user?.user_metadata?.full_name;
+      setMember(user ? { id: user.id, name: typeof name === "string" && name.trim() ? name.trim() : "สมาชิก" } : null);
     });
     return () => {
       active = false;
       subscription.unsubscribe();
     };
   }, []);
+
+  const memberId = member?.id;
+  useEffect(() => {
+    if (!memberId) return;
+    let active = true;
+    let request = 0;
+    const supabase = createClient();
+    async function loadName() {
+      const current = ++request;
+      try {
+        const { data, error } = await supabase.from("profiles").select("name").eq("id", memberId!).maybeSingle();
+        if (active && current === request && !error && data?.name?.trim()) setProfile({ id: memberId!, name: data.name.trim() });
+      } catch {
+        // Keep the provider name visible if the profile request is temporarily unavailable.
+      }
+    }
+    void loadName();
+    window.addEventListener("focus", loadName);
+    window.addEventListener("elephant-maker:profile-updated", loadName);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", loadName);
+      window.removeEventListener("elephant-maker:profile-updated", loadName);
+    };
+  }, [memberId, pathname]);
 
   useEffect(() => {
     if (!open) return;
@@ -64,8 +93,8 @@ export function SiteHeader() {
     return pathname === href || pathname.startsWith(`${href}/`);
   }
 
-  const accountHref = signedIn ? "/account" : "/login";
-  const accountLabel = signedIn ? "บัญชีของฉัน" : "เข้าสู่ระบบ";
+  const accountHref = member ? "/account" : "/login";
+  const accountLabel = member ? (profile?.id === member.id ? profile.name : member.name) : "เข้าสู่ระบบ";
 
   function navigationLinks(mobile = false) {
     return navigation.map(({ href, label, icon }, index) => (
@@ -84,12 +113,19 @@ export function SiteHeader() {
   }
 
   function accountLink() {
-    return (
-      <Link href={accountHref} className="sidebar-account" onClick={close}>
-        <Icon name="arrow" size={22} />
+    const link = (
+      <Link href={accountHref} className="sidebar-account" onClick={close} title={accountLabel}>
         <span>{accountLabel}</span>
       </Link>
     );
+    return member ? (
+      <div className="sidebar-account-row">
+        {link}
+        <form method="post" action="/auth/signout">
+          <button type="submit" className="sidebar-logout" aria-label="ออกจากระบบ" title="ออกจากระบบ"><Icon name="logout" size={20} /></button>
+        </form>
+      </div>
+    ) : link;
   }
 
   return (

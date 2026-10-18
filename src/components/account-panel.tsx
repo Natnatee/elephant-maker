@@ -10,6 +10,7 @@ export type AccountProfile = {
   contacts: unknown;
 };
 export type AccountProject = {
+  id: string;
   title: string;
   slug: string;
   status: string;
@@ -69,7 +70,7 @@ export default function AccountPanel({
       )}
       {profile && <DisplayNameForm name={name} />}
       <div className="space-y-3">
-        <h3 className="text-lg font-bold">ร่างผลงานของคุณ</h3>
+        <h3 className="text-lg font-bold">ผลงานของคุณ</h3>
         {projectsError ? (
           <p
             role="alert"
@@ -84,19 +85,18 @@ export default function AccountPanel({
                 key={`${project.slug}-${index}`}
                 className="rounded-xl border border-[var(--border)] bg-[var(--surface-soft)] p-4"
               >
-                <p className="font-semibold">
+                <Link href={`/submit?id=${project.id}`} className="font-semibold text-[var(--brand)]">
                   {project.title || "ผลงานยังไม่มีชื่อ"}
-                </p>
+                </Link>
                 <p className="text-sm text-[var(--muted)]">
-                  สถานะ: ร่าง · {project.slug}
+                  {project.status === "published" ? "Deploy แล้ว" : "Draft"}
                 </p>
               </li>
             ))}
           </ul>
         ) : (
           <p className="text-[var(--muted)]">
-            ยังไม่มีร่างผลงานในบัญชีนี้
-            ร่างในเครื่องไม่ได้ถูกอัปโหลดโดยอัตโนมัติ
+            ยังไม่มีผลงาน กดสร้างผลงานเพื่อเริ่มต้น
           </p>
         )}
       </div>

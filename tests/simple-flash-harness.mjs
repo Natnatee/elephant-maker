@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
@@ -84,9 +84,23 @@ export async function shape(scope) {
   assert.equal(await root.locator(':scope > *').count(), 3);
   assert.equal(await root.getByRole('button').count(), 1);
 }
-export async function buildHarness() {
+export async function buildHarness({ modal = false } = {}) {
+  const component = modal ? 'ProjectFlash' : 'TestFlash';
+  const componentPath = modal ? 'project-flash' : 'test-flash';
+  let styles = '';
+  if (modal) {
+    // Compile the real utility definitions, rather than faking modal layout in CSS.
+    const require = createRequire(path.resolve('package.json'));
+    const tailwind = require('tailwindcss');
+    const css = ['theme.css', 'preflight.css', 'utilities.css']
+      .map(file => readFileSync(require.resolve(`tailwindcss/${file}`), 'utf8')).join('\n');
+    const sources = ['project-flash', 'test-flash'].map(name =>
+      readFileSync(path.resolve(`src/components/${name}.tsx`), 'utf8')).join('\n');
+    const candidates = [...sources.matchAll(/className="([^"]+)"/g)].flatMap(match => match[1].split(/\s+/));
+    styles = (await tailwind.compile(css)).build(candidates);
+  }
   const result = await transient('esbuild').build({
-    stdin: { contents: `import React from 'react'; import {createRoot} from 'react-dom/client'; import TestFlash from './src/components/test-flash'; createRoot(document.getElementById('root')).render(React.createElement(TestFlash));`, resolveDir: process.cwd(), loader: 'tsx' },
+    stdin: { contents: `import React from 'react'; import {createRoot} from 'react-dom/client'; import ${component} from './src/components/${componentPath}'; const style = document.createElement('style'); style.textContent = ${JSON.stringify(styles)}; document.head.append(style); createRoot(document.getElementById('root')).render(React.createElement(${component}, ${modal ? "{title: 'Test project'}" : 'null'}));`, resolveDir: process.cwd(), loader: 'tsx' },
     bundle: true, write: false, platform: 'browser', format: 'iife', jsx: 'automatic',
     alias: { '@': path.resolve('src') },
     plugins: [{ name: 'fake-device-only-at-ui-boundary', setup(build) {
@@ -107,13 +121,13 @@ export async function buildHarness() {
   });
   return result.outputFiles[0].text;
 }
-export async function harnessPage(browser, script, granted = []) {
+export async function harnessPage(browser, script, granted = [], { skipReady = false } = {}) {
   const page = await browser.newPage();
   await mockSerial(page, granted);
   await page.route('http://localhost:4179/**', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><div id="root"></div>' }));
   await mockApi(page);
   await page.goto('http://localhost:4179/');
   await page.addScriptTag({ content: script });
-  await ready(page);
+  if (!skipReady) await ready(page);
   return page;
 }

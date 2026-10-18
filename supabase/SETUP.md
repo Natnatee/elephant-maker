@@ -1,25 +1,35 @@
 # เปิดใช้ Supabase จริง (Free plan)
 
-**Schema 10 ตาราง + RLS + private bucket ถูกสร้างบน Supabase cloud ผ่าน MCP แล้ว** โปรเจกต์ `cjrzxvpdayjxopwjbjer` apply migration ลบ username version `20261017090152` แล้วตามที่ผู้ใช้ยืนยัน ผู้ใช้ตั้งค่า Google OAuth แล้ว แต่ยังไม่ได้ตรวจยืนยันค่า Auth/provider ปัจจุบันซ้ำ ไม่มี Facebook login ไม่มี admin/service-role key หรือ provider secret ใน repository
+**Schema + RLS + private bucket และ submission workflow ใช้งานบน Supabase cloud แล้ว** โปรเจกต์ `cjrzxvpdayjxopwjbjer` apply `20261017133142_project_submissions.sql`, `20261017140338_project_asset_hardening.sql` และล่าสุด `20261017233536_project_asset_cleanup_queue.sql` บน remote แล้ว (APPLIED REMOTE) รวม migration ลบ username ก่อนหน้า ไม่มี fake posts/users ถูก insert ผู้ใช้ตั้งค่า Google OAuth แล้ว แต่เอกสารนี้ไม่ได้ตรวจ live provider settings ซ้ำ ไม่มี Facebook login หรือ service-role/provider secret ใน repository ใช้ Node.js 22+ เพราะ Supabase SDK แจ้ง Node.js 20 deprecation
 
 ## 1. สร้างตารางและสิทธิ์
 
-1. Migration รวม `20261017090152_remove_member_usernames.sql` apply บน remote แล้วตามที่ผู้ใช้ยืนยัน คอลัมน์ username ถูกลบแล้ว ไม่ต้องรันซ้ำ
+1. Migration รวม `20261017090152_remove_member_usernames.sql` และ `20261017133142_project_submissions.sql`, `20261017140338_project_asset_hardening.sql` และ `20261017233536_project_asset_cleanup_queue.sql` apply remote แล้ว ไม่ต้องรันซ้ำ
 2. หากสร้างโปรเจกต์ใหม่ ใช้ migration ใน `supabase/migrations/` ตามลำดับชื่อไฟล์ ผ่าน CLI หรือ SQL Editor (ครั้งเดียวต่อ migration)
-3. ตรวจ Table Editor: 10 ตาราง: `profiles`, `projects`, `steps`, `step_files`, `materials`, `files`, `firmware_releases`, `firmware_parts`, `tags`, `project_tags`
+3. ตรวจ Table Editor: public 13 ตาราง (จากเริ่มแรก 10): `profiles`, `projects`, `project_drafts`, `retired_project_assets`, `project_asset_cleanup_queue`, `steps`, `step_files`, `materials`, `files`, `firmware_releases`, `firmware_parts`, `tags`, `project_tags`
 4. ตรวจ Storage: bucket `project-assets` ต้องเป็น **Private**
 
 ตรวจบน cloud แล้ว: RLS เปิดทุกตาราง, bucket เป็น private, seed เฉพาะแท็ก ไม่มีผลงานสมมติหรือผู้ใช้ทดสอบบน cloud
 
-ขั้นตอนรองรับข้อความอย่างเดียวหรือไฟล์อย่างเดียวผ่าน `step_files` ชื่อขั้นตอนเว้นว่างได้ การเผยแพร่แบบ `ready` ต้องมีอย่างน้อย 1 ขั้นตอน และทุกขั้นตอนมีคำอธิบายที่ไม่ว่างหรือไฟล์แนบ ไม่บังคับวัสดุ รุ่นอุปกรณ์ หรือ `compatibility_notes` ช่องติดต่อโปรเจกต์เป็น optional JSON (`line`/`facebook`/`github`) ค่าเริ่มต้น `{}`
+ฟอร์มปัจจุบันมี 5 ส่วน **Hero / Summary / Materials / Content / Contact** และปุ่มท้าย **Save / Preview / Deploy** ต้องล็อกอินก่อนใช้งาน Save เก็บ `project_drafts` ส่วนตัวแยกจาก published `projects.content_data` จึงแก้งาน live ได้โดยไม่ถอนเผยแพร่หรือเปิดเผยร่าง Preview ที่ `/projects/{UUID}?preview=1` อ่านได้เฉพาะเจ้าของ Deploy validate แล้ว snapshot document และวัสดุลง DB แบบ atomic ก่อนเปิด public Gallery และรายละเอียดอ่าน Supabase จริง ไม่ใช้ mock JSON, `/login/demo` หรือ localStorage form
 
-ไฟล์รองรับ image/video/text/document/model/source/firmware: metadata จำกัด 50 MiB ยกเว้น firmware 16 MiB; bucket จำกัด 50 MiB และเพิ่ม MP4/WebM/QuickTime/Markdown ทั้งนี้ UI อัปโหลดจริงยังไม่เชื่อมต่อ
+Browser upload ตรง private `project-assets` ผ่าน signed upload URL ไม่ส่ง bytes ผ่าน Next.js API จึงหลีกเลี่ยง body limit 4.5 MB ภาพ JPG/PNG/WebP จำกัด 8 MiB, MCU 4 MiB, โมเดล STL/3MF และ PDF 50 MiB รองรับ MCU เฉพาะ **ESP32-C3 SuperMini merged .bin** ตรวจ backend และ runtime ไม่ compile `.ino` และไม่รองรับบอร์ดอื่น
+
+Server mint path immutable `ownerUUID/projectUUID/fileUUID.ext` ไม่ overwrite Authenticated ทำ Storage INSERT ได้เฉพาะ UUID ใหม่ ไม่มี UPDATE/DELETE และไม่มีสิทธิ์ INSERT/UPDATE/DELETE `files` metadata โดยตรง
+
+Trusted Edge Function `finalize-project-asset` **ACTIVE deployed version 2** ใช้ `verify_jwt: false` แต่ตรวจ strict Bearer token ด้วย `auth.getUser()` และตรวจ project owner เอง ใช้ built-in `SUPABASE_SERVICE_ROLE_KEY` เฉพาะภายใน Edge **ห้ามใส่ใน Next.js env/browser และไม่ต้องเพิ่ม secrets หรือ user config** Finalizer ตรวจ actual Storage info (size/MIME), bytes/image magic และ firmware SHA-256/chip/size ก่อน service-only `register_project_asset` RPC ลงทะเบียนแบบ atomic จำกัด 100 files/project Metadata ที่ลงทะเบียนแล้ว immutable
+
+Signed URL อ่านไฟล์อายุ 300 วินาที Public authorization ต้องตรง published snapshot ทั้ง id/path/size/MIME/hash ไม่ใช่ทุกไฟล์ใต้ project path ก่อน Flash ฝั่ง server ตรวจ MCU ไม่เกิน 4 MiB และ C3/package/hash ซ้ำ แล้ว runtime ตรวจอีกครั้ง Root `tsconfig.json` exclude `supabase/functions` เพราะเป็น Deno แยกจาก Next.js
+
+Cleanup มี **durable retry** โดยเก็บ explicit removed/previously saved asset candidates ลง `project_asset_cleanup_queue` ก่อน Save/Deploy หากเตรียมคิวไม่สำเร็จจะหยุดก่อนบันทึก หลังบันทึกสำเร็จจึงเรียก Edge cleanup โดย RPC ตรวจว่า draft/live ไม่อ้างอิงก่อน retire metadata คิวมี FK ไป metadata แบบ cascade จึงถูกลบพร้อม metadata ให้เจ้าของอ่าน/INSERT ได้เท่านั้น ไม่ให้ UPDATE/DELETE
+
+`retired_project_assets` tombstones กัน re-register race และคงอยู่หลังลบ metadata Edge v2 ลบ Storage จาก tombstones ที่ `storage_removed_at` ยังเป็น null ทีละ 100 แล้วจึง mark สำเร็จ ถ้า cleanup ล้มเหลว Save ที่สำเร็จไม่ย้อนกลับ Save/Deploy ครั้งถัดไป retry ทั้งคิวและ pending tombstones แม้ไม่มีรายการลบใหม่ ไม่มี background worker/scheduler ใน flow นี้ ไม่ต้องเพิ่ม secrets/config สำหรับ retry และไม่ใช่ total cleanup: unregistered/failed/orphan uploads ไม่ถูกกวาดล้างอัตโนมัติ
 
 Migration อยู่ใน transaction ถ้ามี error จะไม่ apply บางส่วน อย่ารันซ้ำถ้าสำเร็จแล้ว ถ้ามีตารางชื่อเดียวกันอยู่ก่อน ให้ตรวจ schema ก่อน ไม่ลบทิ้งเพื่อหลบ error
 
 RLS: คนทั่วไปอ่านเฉพาะงานเผยแพร่ สมาชิกดู/แก้เฉพาะร่างตัวเอง Child rows และ Storage ตรวจทั้งเจ้าของเดิมและเจ้าของปลายทาง โปรไฟล์สาธารณะเก็บชื่อ/ประวัติ/ช่องติดต่อที่ตั้งใจเผยแพร่ ไม่เก็บ email/token/admin role
 
-**ห้ามรัน `supabase/tests/rls.sql` บน cloud/production** ใช้เฉพาะ DB local ที่ทิ้งได้ เพราะทดสอบด้วยผู้ใช้และ role จำลอง
+**ห้ามรัน `supabase/tests/rls.sql` หรือ `supabase/tests/submissions.sql` บน cloud/production** ใช้เฉพาะ DB local ที่ทิ้งได้ เพราะทดสอบด้วยผู้ใช้และ role จำลอง
 
 ## 2. Name / Email / Password และสถานะ Auth
 
@@ -94,7 +104,7 @@ Supabase → **Authentication → URL Configuration**:
 
 ## 5. ช่องทางที่ไม่รองรับ
 
-ไม่มี Facebook login ส่วน key `facebook` ใน contact JSON (`line`/`facebook`/`github`) ใช้เก็บลิงก์ติดต่อสาธารณะเท่านั้น ไม่เกี่ยวกับการเข้าสู่ระบบ และยังคงรองรับ
+ไม่มี Facebook login ช่อง Facebook ใช้ติดต่อสาธารณะเท่านั้น ไม่ใช่ OAuth ฟอร์มโปรเจกต์รองรับ LINE/อีเมล/Facebook/โทรศัพท์/GitHub ส่วน profile contacts ยังคงใช้ `line`/`facebook`/`github`
 
 TikTok: ปุ่มปิดไว้ ยังไม่มี integration และไม่ถือว่ารองรับโดยตรงผ่าน Supabase
 
@@ -113,14 +123,19 @@ TikTok: ปุ่มปิดไว้ ยังไม่มี integration แ�
 
 หาก Google เข้าสู่ระบบไม่สำเร็จ ให้ตรวจ provider settings และ callback/redirect allowlist ปัจจุบันใน Dashboard โดยไม่จำลองว่าเข้าสู่ระบบสำเร็จ
 
-## สิ่งที่ยังไม่ใช่ production
+## ตรวจ submission และข้อจำกัดความปลอดภัย
 
-- หน้าโปรเจกต์ยังเป็น JSON และฟอร์มฝากงานยังเป็น local draft **ไม่ได้เขียนงานเข้า Supabase อัตโนมัติ**
-- Storage bucket/policies พร้อมจาก migration แต่ยังไม่เปิด flow อัปโหลดจริง
-- ไม่เปิดแฟลชเฟิร์มแวร์ และไม่ import ตัวอย่าง K-Line เป็นงานรับรอง
-- งานรถต้องมี workflow ตรวจคุณภาพ/ความปลอดภัยก่อนเปิดจริง
-- Signed URL อาจใช้ได้จนหมดอายุแม้ถอนเผยแพร่ ใช้ TTL สั้น
-- Node.js 20 ยัง build ผ่าน แต่ Supabase SDK แจ้ง deprecation ควรใช้ **Node.js 22+**
+1. ล็อกอิน เปิด `/submit` เพิ่มรูป/วัสดุ/เนื้อหา/ช่องติดต่อ แล้ว Save; ตรวจร่างในบัญชีและ owner-only Preview
+2. ใช้บัญชีอื่น/ไม่ล็อกอินตรวจว่าอ่านร่างและ draft-only assets ไม่ได้
+3. Deploy แล้วตรวจ gallery/public detail แก้งาน live และ Save อีกครั้ง: หน้าสาธารณะต้องยังเป็น snapshot เดิมจน Deploy ใหม่
+4. ทดสอบ upload/Storage และ firmware จริงในสภาพแวดล้อมที่ควบคุมได้ การทดสอบ mock ไม่แทน cloud E2E หรือ hardware validation
+
+- `/test-flash` ยังเป็น real local/private firmware debug utility ไม่ใช่ gallery test project ดูวิธีเตรียมชุดและข้อจำกัด loopback/development ใน [README หลัก](../README.md)
+- งานรถต้องมี workflow ตรวจคุณภาพ/ความปลอดภัย การตรวจ firmware ไม่ใช่การรับรองวงจรหรือ antivirus
+- Signed URL เป็น bearer capability อาจใช้ได้จนหมดอายุ 300 วินาทีแม้ถอนเผยแพร่ ห้าม log token หรือเก็บ signed URL ถาวร
+- Cleanup หลัง Save/Deploy ไม่ลบไฟล์ที่ draft/live ยังอ้างอิง และอาจล้มเหลวหลังบันทึกสำเร็จ ไม่มี automatic cleanup สำหรับ unregistered/failed/orphan uploads; relational cascade ไม่ลบ Storage objects ทั้งหมด
+- Security advisor เตือน **Auth leaked password protection disabled**: [วิธีแก้](https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection)
+- Performance advisor แจ้ง **unused indexes (info)** เพราะ DB ยังว่าง ให้คง indexes ไม่ลบตามคำเตือนนี้: [รายละเอียด](https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index)
 
 ## การทดสอบ local ที่ทำได้โดยไม่มี Supabase CLI
 
@@ -130,6 +145,10 @@ pnpm typecheck
 pnpm lint
 pnpm build
 pnpm --package=@electric-sql/pglite --shell-mode dlx "node tests/schema-smoke.mjs"
+pnpm --package=esbuild --package=playwright --shell-mode dlx "node tests/browser-submission.mjs"
+pnpm --package=esbuild --package=playwright --shell-mode dlx "node tests/browser-project-flash.mjs"
 ```
 
-PGlite รัน migration และ SQL RLS tests จริงใน PostgreSQL จำลอง พร้อมตรวจ rollback แต่ไม่ได้ทดสอบ Supabase Auth/Storage HTTP API เต็มระบบ OAuth login จริงต้องทดสอบกับ Google ที่ผู้ใช้ตั้งค่าไว้
+`pnpm test` รวม submission validation/routes และ `tests/asset-finalizer.test.mjs` ไม่ระบุจำนวน tests ตายตัว PGlite รันทุก migration แล้วตรวจ final RLS และ submissions SQL พร้อมตรวจ rollback ของ fixtures ไม่ใช่ Supabase Auth/Storage HTTP API เต็มระบบ `browser-submission.mjs` ใช้ esbuild + Playwright mock harness ไม่ใช่ real cloud E2E Public smoke test อาจได้ gallery ว่างโดยถูกต้อง ไม่ผูกจำนวนการ์ดหรือหน้าตัวอย่าง `browser-project-flash.mjs` เป็น isolated real-wrapper harness ไม่ต้อง seed test project ใน gallery ส่วน standalone `/test-flash` ยังคงเป็น local/private debug utility จริง
+
+ขอบเขตที่ตรวจแล้วตามสถานะงาน: API tests/fake backend/PGlite, remote Edge ที่ไม่มี auth ตอบ 401 และ live gallery ว่าง ไม่ใช่ actual cloud authenticated end-to-end upload/Save/Deploy test OAuth/อีเมลและ Storage แบบ authenticated จริงยังต้องทดสอบกับบริการจริง

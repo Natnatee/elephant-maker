@@ -1,0 +1,106 @@
+import { PROJECT_CATEGORIES, type AssetKind, type SubmissionDocument, type SubmissionAsset, type ContentBlock } from "./submission-types";
+
+export class SubmissionError extends Error {
+  constructor(message: string, public status = 400) { super(message); }
+}
+export const isProjectId = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
+const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
+function fail(message = "ข้อมูลผลงานไม่ถูกต้อง"): never { throw new SubmissionError(message); }
+function text(value: unknown, max: number): string {
+  if (typeof value !== "string" || value.length > max || /[\u0000\u000b\u000c]/.test(value)) fail();
+  return value;
+}
+function list(value: unknown): unknown[] { if (!Array.isArray(value) || value.length > 100) fail(); return value; }
+function id(value: unknown): string { if (!isProjectId(value)) fail(); return value; }
+function keys(value: Record<string, unknown>, allowed: string[]) { if (Object.keys(value).some(key => !allowed.includes(key))) fail(); }
+export function validExternalUrl(value: string): boolean {
+  try { const url = new URL(value); return /^https?:$/.test(url.protocol) && !url.username && !url.password && !/[\s\\]/.test(value); } catch { return false; }
+}
+export function uploadSpec(name: unknown, kind: unknown, size: unknown) {
+  const filename = text(name, 255).trim();
+  if (!filename || /[\u0000-\u001f\u007f/\\]/.test(filename) || !["image", "firmware", "model", "document"].includes(String(kind))) fail("ไฟล์ชนิดนี้ยังไม่รองรับ");
+  const extension = filename.split(".").at(-1)?.toLowerCase();
+  const definitions: Record<AssetKind, Record<string, string>> = {
+    image: { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp" },
+    firmware: { bin: "application/octet-stream" },
+    model: { stl: "model/stl", "3mf": "model/3mf", zip: "application/zip" },
+    document: { pdf: "application/pdf", zip: "application/zip" },
+  };
+  const assetKind = kind as AssetKind;
+  const mimeType = Object.hasOwn(definitions[assetKind], extension ?? "") ? definitions[assetKind][extension!] : undefined;
+  if (!mimeType) fail("ไฟล์ชนิดนี้ยังไม่รองรับ");
+  const limit = assetKind === "image" ? 8 * 1024 * 1024 : assetKind === "firmware" ? 4 * 1024 * 1024 : 50 * 1024 * 1024;
+  if (typeof size !== "number" || !Number.isSafeInteger(size) || size <= 0 || size > limit) fail(`ไฟล์ต้องมีขนาดไม่เกิน ${limit / 1024 / 1024} MB`);
+  return { name: filename, kind: assetKind, size, extension: extension!, mimeType };
+}
+
+export function validateSubmissionDocument(input: unknown, deploy = false): SubmissionDocument {
+  if (!object(input) || new TextEncoder().encode(JSON.stringify(input)).length > 1048576) fail();
+  keys(input, ["version", "id", "title", "category", "summary", "coverId", "galleryIds", "firmwareId", "boardId", "modelIds", "assets", "materials", "blocks", "contacts"]);
+  if (input.version !== 1) fail();
+  const projectId = id(input.id);
+  const assets: SubmissionAsset[] = list(input.assets).map(value => {
+    if (!object(value)) fail();
+    keys(value, ["id", "name", "path", "size", "mimeType", "kind", "sha256"]);
+    const spec = uploadSpec(value.name, value.kind, value.size);
+    const assetId = id(value.id);
+    const path = text(value.path, 1024);
+    const parts = path.split("/");
+    if (parts.length !== 3 || !isProjectId(parts[0]) || parts[1] !== projectId || parts[2] !== `${assetId}.${spec.extension}` || value.mimeType !== spec.mimeType) fail();
+    if (value.sha256 !== null && (typeof value.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(value.sha256))) fail();
+    if (spec.kind === "firmware" && value.sha256 === null) fail("ไฟล์ MCU ยังไม่ผ่านการตรวจสอบ");
+    return { id: assetId, name: spec.name, path, size: spec.size, mimeType: spec.mimeType, kind: spec.kind, sha256: value.sha256 as string | null };
+  });
+  if (new Set(assets.map(asset => asset.id)).size !== assets.length) fail();
+  const used = new Set<string>();
+  function reference(value: unknown, kind?: AssetKind) {
+    const assetId = id(value);
+    const asset = assets.find(asset => asset.id === assetId);
+    if (!asset || (kind && asset.kind !== kind)) fail("ไม่พบไฟล์ที่แนบ กรุณาอัปโหลดใหม่");
+    used.add(assetId);
+    return assetId;
+  }
+  function references(value: unknown, kind: AssetKind) {
+    const ids = list(value).map(value => reference(value, kind));
+    if (new Set(ids).size !== ids.length) fail();
+    return ids;
+  }
+  const coverId = input.coverId === null ? null : reference(input.coverId, "image");
+  const galleryIds = references(input.galleryIds, "image");
+  const firmwareId = input.firmwareId === null ? null : reference(input.firmwareId, "firmware");
+  if (input.boardId !== "" && input.boardId !== "esp32-c3-supermini") fail("ยังไม่รองรับบอร์ดนี้");
+  if (firmwareId && input.boardId !== "esp32-c3-supermini") fail("กรุณาระบุบอร์ดของไฟล์ MCU");
+  const modelIds = references(input.modelIds, "model");
+  const blocks = list(input.blocks).map<ContentBlock>(value => {
+    if (!object(value)) fail();
+    const blockId = id(value.id);
+    if (value.type === "text") { keys(value, ["id", "type", "text"]); return { id: blockId, type: "text" as const, text: text(value.text, 200000) }; }
+    keys(value, ["id", "type", "assetId"]);
+    if (value.type !== "image" && value.type !== "file") fail();
+    return { id: blockId, type: value.type, assetId: reference(value.assetId, value.type === "image" ? "image" : undefined) };
+  });
+  const materials = list(input.materials).map(value => {
+    if (!object(value)) fail();
+    keys(value, ["id", "name", "quantity", "price", "url"]);
+    const name = text(value.name, 200).trim();
+    const url = text(value.url, 4096).trim();
+    if (url && !validExternalUrl(url)) fail("ลิงก์อุปกรณ์ต้องขึ้นต้นด้วย https:// หรือ http://");
+    if (typeof value.quantity !== "number" || !Number.isFinite(value.quantity) || value.quantity < 0 || value.quantity > 1000000 || typeof value.price !== "number" || !Number.isFinite(value.price) || value.price < 0 || value.price > 1000000000) fail("จำนวนหรือราคาไม่ถูกต้อง");
+    if (!name && (url || value.price > 0)) fail("กรุณาใส่ชื่ออุปกรณ์");
+    return { id: id(value.id), name, quantity: value.quantity, price: value.price, url };
+  }).filter(item => item.name);
+  const contacts = list(input.contacts).map(value => {
+    if (!object(value)) fail();
+    keys(value, ["id", "channel", "value"]);
+    if (!["line", "email", "facebook", "phone", "github"].includes(String(value.channel))) fail();
+    return { id: id(value.id), channel: value.channel as SubmissionDocument["contacts"][number]["channel"], value: text(value.value, 2000).trim() };
+  }).filter(contact => contact.value);
+  if (new Set(contacts.map(contact => contact.channel)).size !== contacts.length || JSON.stringify(contacts).length > 4000) fail("ช่องทางติดต่อซ้ำหรือยาวเกินไป");
+  for (const items of [blocks, materials, contacts]) if (new Set(items.map(item => item.id)).size !== items.length) fail();
+  const title = text(input.title, 200).trim();
+  const summary = text(input.summary, 5000).trim();
+  const category = input.category;
+  if (category !== "" && !PROJECT_CATEGORIES.some(value => value === category)) fail();
+  if (deploy && (!title || !summary || !category || !coverId)) fail("กรุณาใส่ชื่อ หมวดหมู่ Summary และรูปปกก่อน Deploy");
+  return { version: 1, id: projectId, title, category: category as SubmissionDocument["category"], summary, coverId, galleryIds, firmwareId, boardId: firmwareId ? "esp32-c3-supermini" : "", modelIds, assets: assets.filter(asset => used.has(asset.id)), materials, blocks, contacts };
+}

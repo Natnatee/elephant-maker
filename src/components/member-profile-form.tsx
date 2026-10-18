@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useEffect } from "react";
 import { updateDisplayName, type AccountActionState } from "@/app/account/actions";
 
 const inputClass = "w-full rounded-xl border border-[var(--border)] bg-[var(--background)] p-3";
@@ -8,6 +8,9 @@ const inputClass = "w-full rounded-xl border border-[var(--border)] bg-[var(--ba
 
 export function DisplayNameForm({ name }: { name: string }) {
   const [state, action, pending] = useActionState<AccountActionState, FormData>(updateDisplayName, {});
+  useEffect(() => {
+    if (state.success) window.dispatchEvent(new Event("elephant-maker:profile-updated"));
+  }, [state]);
   return (
     <form action={action} className="space-y-3">
       <label className="block space-y-2">

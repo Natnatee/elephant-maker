@@ -1,3 +1,5 @@
+import type { SubmissionDocument } from "./submission-types";
+
 export type Category =
   "ยานยนต์" | "บ้านและสวน" | "งานพิมพ์ 3D" | "อิเล็กทรอนิกส์";
 export type ProjectStatus = "draft" | "published";
@@ -10,6 +12,7 @@ export interface Project {
   title: string;
   summary: string;
   articleMarkdown?: string;
+  content?: SubmissionDocument;
   references?: { label: string; url: string }[];
   category: Category;
   cover: string;

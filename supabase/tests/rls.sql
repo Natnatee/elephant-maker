@@ -36,9 +36,9 @@ insert into public.projects(id,slug,title,summary,category,cover,owner_id,status
  ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','rls-draft','Draft','','งานพิมพ์ 3D','','22222222-2222-4222-8222-222222222222','draft');
 insert into public.steps(project_id,"order",title) select id,1,'Step' from public.projects where slug in ('rls-public','rls-draft');
 insert into public.materials(project_id,name) select id,'Material' from public.projects where slug in ('rls-public','rls-draft');
-insert into public.files(id,project_id,name,kind,license,storage_path) values
- ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','firmware.bin','firmware','MIT','11111111-1111-4111-8111-111111111111/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/firmware.bin'),
- ('dddddddd-dddd-4ddd-8ddd-dddddddddddd','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','draft.bin','firmware','MIT','22222222-2222-4222-8222-222222222222/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/draft.bin');
+insert into public.files(id,project_id,name,kind,license,storage_path,size_bytes,sha256) values
+ ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','firmware.bin','firmware','MIT','11111111-1111-4111-8111-111111111111/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/firmware.bin',1,repeat('a',64)),
+ ('dddddddd-dddd-4ddd-8ddd-dddddddddddd','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','draft.bin','firmware','MIT','22222222-2222-4222-8222-222222222222/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/draft.bin',null,null);
 insert into public.step_files(project_id,step_id,file_id)
  select s.project_id,s.id,f.id from public.steps s join public.files f on f.project_id = s.project_id
  where s.project_id in ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');
@@ -54,6 +54,20 @@ insert into storage.objects(bucket_id,name) values
  ('project-assets','11111111-1111-4111-8111-111111111111/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/firmware.bin'),
  ('project-assets','22222222-2222-4222-8222-222222222222/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/draft.bin');
 
+-- Public assets require a complete deployed snapshot, not just published status.
+
+insert into public.files(id,project_id,name,kind,storage_path,mime_type,size_bytes) values
+ ('99999999-9999-4999-8999-999999999999','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','cover.png','image','11111111-1111-4111-8111-111111111111/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/cover.png','image/png',1);
+insert into storage.objects(bucket_id,name) values ('project-assets','11111111-1111-4111-8111-111111111111/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/cover.png');
+update public.projects p set cover='11111111-1111-4111-8111-111111111111/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/cover.png',
+ content_data=jsonb_build_object(
+ 'version',1,'id',p.id,'title',p.title,'summary',p.summary,'category',p.category,
+ 'coverId','99999999-9999-4999-8999-999999999999','galleryIds','[]'::jsonb,
+ 'firmwareId','cccccccc-cccc-4ccc-8ccc-cccccccccccc','boardId','esp32-c3-supermini','modelIds','[]'::jsonb,
+ 'assets',(select jsonb_agg(jsonb_build_object('id',f.id,'name',f.name,'path',f.storage_path,'size',f.size_bytes,'mimeType',f.mime_type,'kind',f.kind,'sha256',f.sha256)) from public.files f where f.project_id=p.id),
+ 'materials','[]'::jsonb,'blocks','[]'::jsonb,'contacts','[]'::jsonb)
+ where p.slug='rls-public';
+
 set local role anon;
 select set_config('request.jwt.claim.sub','',true);
 select set_config('request.jwt.claims','{"role":"anon"}',true);
@@ -61,7 +75,7 @@ select pg_temp.assert_true((select count(*) = 1 from public.projects where slug 
 do $$ declare t text; n integer; begin
  foreach t in array array['steps','step_files','materials','files','firmware_releases','firmware_parts','project_tags'] loop
   execute format('select count(*) from public.%I where project_id in (''aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'',''bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'')',t) into n;
-  perform pg_temp.assert_true(n = 1,'anon child visibility: ' || t);
+  perform pg_temp.assert_true(n = case when t = 'files' then 2 else 1 end,'anon child visibility: ' || t);
  end loop;
 end $$;
 select pg_temp.assert_true((select count(*) = 1 from storage.objects where bucket_id = 'project-assets' and name like '%/firmware.bin'), 'anon published asset');
@@ -104,11 +118,19 @@ select pg_temp.expect_error('update public.projects set status = ''published'' w
 select pg_temp.expect_error('insert into public.firmware_parts(project_id,release_id,file_id,"offset") values (''bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'',''ffffffff-ffff-4fff-8fff-ffffffffffff'',''cccccccc-cccc-4ccc-8ccc-cccccccccccc'',''0x2000'')','23503');
 select pg_temp.expect_error('insert into public.firmware_parts(project_id,release_id,file_id,"offset") values (''bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'',''ffffffff-ffff-4fff-8fff-ffffffffffff'',''dddddddd-dddd-4ddd-8ddd-dddddddddddd'',''bad'')','23514');
 select pg_temp.expect_error('insert into public.firmware_parts(project_id,release_id,file_id,"offset") values (''bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'',''ffffffff-ffff-4fff-8fff-ffffffffffff'',''dddddddd-dddd-4ddd-8ddd-dddddddddddd'',''0x01000'')','23505');
-select pg_temp.expect_error('update public.files set storage_path = ''11111111-1111-4111-8111-111111111111/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/wrong.bin'' where id = ''dddddddd-dddd-4ddd-8ddd-dddddddddddd''','23514');
+select pg_temp.expect_error('update public.files set storage_path = ''11111111-1111-4111-8111-111111111111/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/wrong.bin'' where id = ''dddddddd-dddd-4ddd-8ddd-dddddddddddd''','42501');
 select pg_temp.expect_error('insert into storage.objects(bucket_id,name) values (''project-assets'',''11111111-1111-4111-8111-111111111111/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/bad.bin'')','42501');
 select pg_temp.expect_error('insert into storage.objects(bucket_id,name) values (''project-assets'',''22222222-2222-4222-8222-222222222222/not-a-uuid/bad.bin'')','42501');
 insert into storage.objects(bucket_id,name) values ('project-assets','22222222-2222-4222-8222-222222222222/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/owner.bin');
-delete from storage.objects where name like '%/owner.bin';
+do $$ declare n integer; begin
+ update storage.objects set metadata='{"size":99}' where name like '%/owner.bin';
+ get diagnostics n=row_count;
+ perform pg_temp.assert_true(n=0,'owner pending object UPDATE denied');
+ delete from storage.objects where name like '%/owner.bin';
+ get diagnostics n=row_count;
+ perform pg_temp.assert_true(n=0,'owner pending object DELETE denied');
+ perform pg_temp.assert_true(exists(select 1 from storage.objects where name like '%/owner.bin'),'owner pending upload INSERT preserved');
+end $$;
 insert into public.steps(project_id,"order",title) values ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',2,'Owner step');
 delete from public.steps where project_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' and "order" = 2;
 -- Ready projects need meaningful steps, not materials or compatibility/device data.
@@ -124,20 +146,31 @@ update public.steps set description = 'Follow these instructions.' where project
 update public.projects set status = 'published' where slug = 'rls-text-only';
 -- Every step must contain text or an attachment, even if another step is complete.
 insert into public.steps(project_id,"order") select id,2 from public.projects where slug = 'rls-file-only';
+-- Only the admin finalizer can create metadata; retain legacy readiness fixtures.
+reset role;
 insert into public.files(project_id,name,kind) select id,'guide.md','text' from public.projects where slug = 'rls-file-only';
+set local role authenticated;
+select pg_temp.assert_true((select license = 'All rights reserved' from public.files where project_id = (select id from public.projects where slug = 'rls-file-only')), 'safe default file license');
 insert into public.step_files(project_id,step_id,file_id)
  select s.project_id,s.id,f.id from public.steps s join public.files f on f.project_id = s.project_id
  where s.project_id = (select id from public.projects where slug = 'rls-file-only') and s."order" = 1;
 select pg_temp.expect_error('update public.projects set status = ''published'' where slug = ''rls-file-only''','23514');
-update public.files set license = 'MIT' where project_id = (select id from public.projects where slug = 'rls-file-only');
+select pg_temp.expect_error('update public.files set license = ''MIT''','42501');
 select pg_temp.expect_error('update public.projects set status = ''published'' where slug = ''rls-file-only''','23514');
 insert into public.step_files(project_id,step_id,file_id)
  select s.project_id,s.id,f.id from public.steps s join public.files f on f.project_id = s.project_id
  where s.project_id = (select id from public.projects where slug = 'rls-file-only') and s."order" = 2;
+reset role;
 update public.files set license = '' where project_id = (select id from public.projects where slug = 'rls-file-only');
+set local role authenticated;
 select pg_temp.expect_error('update public.projects set status = ''published'' where slug = ''rls-file-only''','23514');
+reset role;
 update public.files set license = 'MIT' where project_id = (select id from public.projects where slug = 'rls-file-only');
+set local role authenticated;
 update public.projects set status = 'published' where slug = 'rls-file-only';
+reset role;
+select pg_temp.expect_error('update public.files set license = '''' where project_id = (select id from public.projects where slug = ''rls-file-only'')','23514');
+set local role authenticated;
 select pg_temp.assert_true((select count(*) = 2 and bool_and(status = 'published' and compatibility_notes = '' and contacts = '{}'::jsonb) from public.projects where slug in ('rls-text-only','rls-file-only')), 'text-only and licensed file-only readiness without compatibility');
 select pg_temp.assert_true((select count(*) = 0 from public.materials where project_id in (select id from public.projects where slug in ('rls-text-only','rls-file-only'))), 'ready publication does not require materials');
 reset role;
@@ -150,6 +183,11 @@ do $$ declare t text; n integer; begin
  foreach t in array array['steps','step_files','materials','files','firmware_releases','firmware_parts','project_tags'] loop
   execute format('select count(*) from public.%I where project_id = ''bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb''',t) into n;
   perform pg_temp.assert_true(n = 0,'nonowner child hidden: ' || t);
+  if t='files' then
+   perform pg_temp.expect_error('update public.files set project_id=project_id','42501');
+   perform pg_temp.expect_error('delete from public.files','42501');
+   continue;
+  end if;
   execute format('update public.%I set project_id = project_id where project_id = ''bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb''',t);
   get diagnostics n = row_count;
   perform pg_temp.assert_true(n = 0,'nonowner update filtered: ' || t);

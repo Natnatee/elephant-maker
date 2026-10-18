@@ -42,11 +42,9 @@ export function ProjectCardActions({ id, title }: { id: string; title: string })
     <div className="card-actions">
       <button type="button" className="card-action card-like" aria-label={`ถูกใจ ${title}`} aria-pressed={liked} onClick={toggleLike}>
         <Icon name="like" size={20} />
-        <span>{liked ? 1 : 0}</span>
+
       </button>
-      <span className="card-views" aria-label="ยอดเข้าชม 0 ครั้ง" title="ยังไม่ได้เชื่อมต่อยอดเข้าชมจริง">
-        <Icon name="eye" size={20} /> 0
-      </span>
+
       <button type="button" className="card-action card-bookmark" aria-label={`${bookmarked ? "ยกเลิกบันทึก" : "บันทึก"} ${title}`} aria-pressed={bookmarked} onClick={toggleBookmark}>
         <Icon name="bookmark" size={20} style={{ fill: bookmarked ? "currentColor" : "none" }} />
       </button>

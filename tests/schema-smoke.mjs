@@ -84,6 +84,7 @@ try {
   let usernameSnapshot;
   for (const name of migrationFiles) {
     phase = `migration: ${name}`;
+
     await db.exec(await readFile(new URL(name, migrationDirectory), "utf8"));
     if (!legacySnapshot) {
       await db.exec(`
@@ -114,6 +115,9 @@ try {
     "auth.users",
     "public.profiles",
     "public.projects",
+    "public.project_drafts",
+    "public.retired_project_assets",
+    "public.project_asset_cleanup_queue",
     "public.steps",
     "public.step_files",
     "public.materials",
@@ -138,9 +142,15 @@ try {
   const baseline = await snapshot();
   phase = "supabase/tests/rls.sql";
   await db.exec(tests);
-  console.log(
-    "PASS: original SQL RLS tests (profile trigger, owner/nonowner permissions, private storage).",
-  );
+  assert.deepEqual(await snapshot(), baseline, "RLS fixtures rolled back");
+  console.log("PASS: RLS suite against final schema after ALL migrations (including crossowner, draft and reparent checks).");
+  phase = "supabase/tests/submissions.sql";
+  await db.exec(await readFile(new URL("../supabase/tests/submissions.sql", import.meta.url), "utf8"));
+  console.log("PASS: submission validation, deployment, draft isolation and asset RLS tests.");
+  assert.deepEqual(await snapshot(), baseline, "submission fixtures rolled back");
+  phase = "supabase/tests/asset-hardening.sql";
+  await db.exec(await readFile(new URL("../supabase/tests/asset-hardening.sql", import.meta.url), "utf8"));
+  console.log("PASS: final-schema asset hardening (service-only RPCs, immutable metadata/objects, retirement race protection, durable cleanup queue/marker and 100-file cap).");
   phase = "rollback read check";
   const { rows: role } = await db.query(
     "select current_user = session_user as reset",
@@ -193,7 +203,7 @@ try {
   process.exitCode = 1;
   // A failing multi-statement exec leaves the test transaction aborted.
   // Roll it back explicitly and verify no fixture escaped the transaction.
-  if (phase === "supabase/tests/rls.sql") {
+  if (phase.startsWith("supabase/tests/")) {
     try {
       await db.exec("rollback; reset role;");
       const { rows } = await db.query(`

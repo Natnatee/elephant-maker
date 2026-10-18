@@ -1,0 +1,201 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import ts from "typescript";
+
+// Compile isolated modules in memory, with every runtime dependency explicit.
+function loadModule(path, imports = {}) {
+  const { outputText } = ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
+  });
+  const testModule = { exports: {} };
+  new Function("require", "module", "exports", outputText)((name) => {
+    if (!(name in imports)) throw new Error(`Unexpected import: ${name}`);
+    return imports[name];
+  }, testModule, testModule.exports);
+  return testModule.exports;
+}
+const types = loadModule("../src/lib/submission-types.ts");
+const validation = loadModule("../src/lib/submission-validation.ts", { "./submission-types": types });
+const { validateSubmissionDocument: validate, uploadSpec, validExternalUrl } = validation;
+const content = loadModule("../src/lib/project-content.ts");
+const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const projectId = uuid(1);
+const ownerId = uuid(2);
+function asset(n, name = "cover.png", kind = "image") {
+  const spec = uploadSpec(name, kind, 16);
+  return { id: uuid(n), name, kind, size: spec.size, mimeType: spec.mimeType,
+    path: `${ownerId}/${projectId}/${uuid(n)}.${spec.extension}`, sha256: kind === "firmware" ? "a".repeat(64) : null };
+}
+function publishable() {
+  const cover = asset(3);
+  return { ...types.emptySubmission(projectId), title: "ตัวอย่าง", category: types.PROJECT_CATEGORIES[0], summary: "รายละเอียด", coverId: cover.id, assets: [cover] };
+}
+const rejects = (document, deploy = false) => assert.throws(() => validate(document, deploy));
+
+test("Save accepts an empty document; Deploy independently requires title, category, summary and cover", () => {
+  assert.deepEqual(validate(types.emptySubmission(projectId)), types.emptySubmission(projectId));
+  assert.deepEqual(validate(publishable(), true), publishable());
+  for (const [field, value] of [["title", "  "], ["category", ""], ["summary", "\n "], ["coverId", null]]) {
+    const document = { ...publishable(), [field]: value };
+    assert.doesNotThrow(() => validate(document));
+    rejects(document, true);
+  }
+  assert.equal(validate({ ...publishable(), title: "  ชื่อ  " }).title, "ชื่อ");
+});
+
+test("materials preserve numeric data, discard empty rows and reject unsafe URLs or missing names", () => {
+  const row = { id: uuid(10), name: " สายไฟ ", quantity: 2, price: 12.5, url: " https://example.invalid/item " };
+  const base = types.emptySubmission(projectId);
+  assert.deepEqual(validate({ ...base, materials: [row] }).materials, [{ ...row, name: "สายไฟ", url: row.url.trim() }]);
+  assert.deepEqual(validate({ ...base, materials: [{ ...row, name: "", url: "", price: 0 }] }).materials, []);
+  for (const url of ["javascript:alert(1)", "data:text/html,x", "//example.invalid", "/item", "https://user:pass@example.invalid", "https://example.invalid/a\nb", "https://example.invalid/\\x"]) {
+    assert.equal(validExternalUrl(url), false, url);
+    rejects({ ...base, materials: [{ ...row, url }] });
+  }
+  for (const url of ["https://example.invalid/item", "http://example.invalid/item"]) assert.equal(validExternalUrl(url), true);
+  for (const change of [{ name: "" }, { quantity: -1 }, { quantity: Infinity }, { quantity: NaN }, { price: -1 }, { price: 1000000001 }]) rejects({ ...base, materials: [{ ...row, ...change }] });
+});
+
+test("optional mixed text/image/PDF blocks retain order and validate asset references and kinds", () => {
+  const image = asset(3), pdf = asset(4, "guide.pdf", "document"), unused = asset(5);
+  const blocks = [{ id: uuid(10), type: "text", text: "## คู่มือ" }, { id: uuid(11), type: "image", assetId: image.id }, { id: uuid(12), type: "file", assetId: pdf.id }];
+  const document = { ...types.emptySubmission(projectId), assets: [image, pdf, unused], blocks };
+  assert.deepEqual(validate(document).blocks, blocks);
+  assert.deepEqual(validate(document).assets, [image, pdf]);
+  assert.deepEqual(validate({ ...document, blocks: [] }).assets, []);
+  for (const block of [{ ...blocks[1], assetId: uuid(99) }, { ...blocks[1], assetId: pdf.id }, { ...blocks[0], type: "html" }]) rejects({ ...document, blocks: [block] });
+  for (const change of [{ coverId: pdf.id }, { galleryIds: [pdf.id] }, { galleryIds: [image.id, image.id] }, { modelIds: [image.id] }, { assets: [image, image] }, { blocks: [blocks[0], blocks[0]] }]) rejects({ ...document, ...change });
+  const model = asset(6, "part.stl", "model");
+  assert.deepEqual(validate({ ...document, assets: [image, pdf, model], modelIds: [model.id] }).modelIds, [model.id]);
+});
+
+test("all five contact channels are optional and unique, with no duplicate row IDs", () => {
+  const contacts = ["line", "email", "facebook", "phone", "github"].map((channel, i) => ({ id: uuid(20 + i), channel, value: `contact-${i}` }));
+  const document = { ...types.emptySubmission(projectId), contacts };
+  assert.deepEqual(validate(document).contacts, contacts);
+  rejects({ ...document, contacts: [...contacts, { ...contacts[0], id: uuid(30) }] });
+  rejects({ ...document, contacts: [{ ...contacts[0], channel: "other" }] });
+  rejects({ ...document, contacts: [contacts[0], { ...contacts[1], id: contacts[0].id }] });
+  assert.deepEqual(validate({ ...document, contacts: [{ ...contacts[0], value: "  " }] }).contacts, []);
+});
+
+test("upload extension, MIME and exact size limits reject unsafe names and SVG", () => {
+  for (const [kind, names, limit] of [
+    ["image", ["x.jpg", "x.jpeg", "x.PNG", "x.webp"], 8 * 1024 * 1024],
+    ["firmware", ["x.bin"], 4 * 1024 * 1024],
+    ["document", ["x.pdf", "x.zip"], 50 * 1024 * 1024],
+    ["model", ["x.stl", "x.3mf", "x.zip"], 50 * 1024 * 1024],
+  ]) for (const name of names) {
+    assert.equal(uploadSpec(name, kind, limit).size, limit);
+    for (const size of [0, -1, 1.5, NaN, Infinity, "16", limit + 1]) assert.throws(() => uploadSpec(name, kind, size));
+  }
+  for (const name of ["../x.png", "a/b.png", "a\\b.png", "x\u0000.png", "x\n.png", "x.svg", "x.html", "x.png.exe", "", "a".repeat(256)]) assert.throws(() => uploadSpec(name, "image", 16), name);
+  assert.throws(() => uploadSpec("x.pdf", "image", 16));
+  assert.throws(() => uploadSpec("x.png", "unknown", 16));
+    for (const kind of ["image", "firmware", "model", "document"]) {
+      for (const extension of ["constructor", "__proto__", "toString", "hasOwnProperty"]) assert.throws(() => uploadSpec(`filename.${extension}`, kind, 16));
+    }
+    for (const kind of ["constructor", "__proto__"]) assert.throws(() => uploadSpec("x.png", kind, 16));
+  const image = asset(3);
+  rejects({ ...publishable(), assets: [{ ...image, mimeType: "image/svg+xml" }] });
+});
+
+test("firmware requires SHA-256 and supported board; cross-project paths cannot be forged", () => {
+  const firmware = asset(4, "firmware.bin", "firmware");
+  const document = { ...types.emptySubmission(projectId), assets: [firmware], firmwareId: firmware.id, boardId: "esp32-c3-supermini" };
+  assert.deepEqual(validate(document).assets, [firmware]);
+  for (const sha256 of [null, "", "a".repeat(63), "G".repeat(64)]) rejects({ ...document, assets: [{ ...firmware, sha256 }] });
+  for (const boardId of ["", "esp32", "esp32-s3"]) rejects({ ...document, boardId });
+  for (const path of [`${ownerId}/${uuid(99)}/${firmware.id}.bin`, `${ownerId}/${projectId}/../${firmware.id}.bin`, `${ownerId}/${projectId}/${uuid(99)}.bin`, `https://example.invalid/${firmware.id}.bin`]) rejects({ ...document, assets: [{ ...firmware, path }] });
+});
+
+test("hostile JSON, malformed shapes and circular/non-JSON values are not accepted", () => {
+  for (const input of [null, [], "{}", 1, {}, { ...publishable(), version: 2 }, { ...publishable(), extra: true }, { ...publishable(), title: "x\u0000" }, { ...publishable(), assets: [null] }, { ...publishable(), summary: "x".repeat(1048577) }, JSON.parse('{"__proto__":{"polluted":true}}')]) rejects(input);
+  const circular = types.emptySubmission(projectId);
+  circular.blocks.push(circular);
+  rejects(circular);
+  rejects({ ...types.emptySubmission(projectId), title: 1n });
+  rejects({ ...types.emptySubmission(projectId), title: () => "name" });
+  assert.equal({}.polluted, undefined);
+});
+
+test("article content prefers Markdown and preserves every legacy step and warning", () => {
+  const steps = [
+    { id: "s1", projectId: "p1", order: 1, title: "ต่อวงจร", description: "รายละเอียดแรก", safetyNote: "ถอดไฟก่อน" },
+    { id: "s2", projectId: "p1", order: 2, title: "ทดสอบ", description: "รายละเอียดที่สอง" },
+  ];
+  assert.equal(content.projectArticle("## บทความใหม่", steps), "## บทความใหม่");
+  const legacy = content.projectArticle(undefined, steps);
+  for (const text of ["ต่อวงจร", "รายละเอียดแรก", "ถอดไฟก่อน", "ทดสอบ", "รายละเอียดที่สอง"]) assert.ok(legacy.includes(text));
+  assert.equal(content.projectArticle("", []), "");
+});
+
+test("article URLs allow web and local files but reject executable URLs", () => {
+  for (const url of ["https://example.com/guide.pdf", "http://example.com/image.png", "/images/circuit.svg"]) assert.equal(content.safeContentUrl(url), url);
+  for (const url of ["javascript:alert(1)", "data:text/html,x", "//evil.example", "/\\\\evil.example", "https://user:pass@example.com", "https://example.com/\nfile", "ftp://example.com", "not a url", ""]) assert.equal(content.safeContentUrl(url), undefined, url);
+});
+
+test("client saves validated documents with same-origin/no-store and uploads prepare → storage → complete", async (t) => {
+  const calls = [];
+  const prepared = { id: uuid(3), path: `${ownerId}/${projectId}/${uuid(3)}.png`, token: "test-token", mimeType: "image/png" };
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    const body = JSON.parse(options.body);
+    calls.push({ url, options, body });
+    return Response.json(body.action === "prepare" ? prepared : body.action === "complete" ? asset(3) : { document: body.document, status: "draft", updatedAt: null });
+  });
+  const client = loadModule("../src/lib/submission-client.ts", {
+    "./submission-types": types, "./submission-validation": validation,
+    "./supabase/client": { createClient: () => ({ storage: { from: (bucket) => {
+      assert.equal(bucket, "project-assets");
+      return { uploadToSignedUrl: async (...args) => { calls.push({ upload: args }); return { error: null }; } };
+    } } }) },
+  });
+  assert.equal((await client.saveSubmission(types.emptySubmission(projectId), false)).status, "draft");
+  assert.equal(calls[0].url, "/api/projects");
+  assert.equal(calls[0].options.credentials, "same-origin");
+  assert.equal(calls[0].options.cache, "no-store");
+  assert.equal(calls[0].body.deploy, false);
+    assert.deepEqual(calls[0].body.discardAssetIds, []);
+  assert.equal(calls[0].options.headers["Content-Type"], "application/json");
+  await assert.rejects(client.saveSubmission(types.emptySubmission(projectId), true));
+  assert.equal(calls.length, 1);
+  const file = { name: "cover.png", size: 16 };
+  assert.deepEqual(await client.uploadSubmissionAsset(projectId, file, "image"), asset(3));
+  assert.equal(calls[1].body.action, "prepare");
+  assert.deepEqual(calls[2].upload, [prepared.path, prepared.token, file, { contentType: "image/png", cacheControl: "300", upsert: false }]);
+  assert.equal(calls[3].body.action, "complete");
+  assert.equal(calls[3].body.path, prepared.path);
+  assert.equal(types.projectAssetUrl(projectId, uuid(3), true), `/api/projects/${projectId}/assets/${uuid(3)}?download=1`);
+});
+
+test("client does not complete failed uploads or expose backend upload details", async (t) => {
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    requests.push(JSON.parse(options.body));
+    return Response.json({ id: uuid(3), path: "test-path", token: "test-token", mimeType: "image/png" });
+  });
+  const client = loadModule("../src/lib/submission-client.ts", {
+    "./submission-validation": validation,
+    "./supabase/client": { createClient: () => ({ storage: { from: () => ({ uploadToSignedUrl: async () => ({ error: { message: "INTERNAL_SECRET" } }) }) } }) },
+  });
+  await assert.rejects(client.uploadSubmissionAsset(projectId, { name: "x.png", size: 16 }, "image"), (error) => !error.message.includes("INTERNAL_SECRET"));
+  assert.deepEqual(requests.map((body) => body.action), ["prepare"]);
+});
+
+test("client Save sends only pruned-away original asset IDs for cleanup", async (t) => {
+  const bodies = [];
+  t.mock.method(globalThis, "fetch", async (_url, options) => {
+    const body = JSON.parse(options.body); bodies.push(body);
+    return Response.json({ document: body.document, status: "draft", updatedAt: null });
+  });
+  const client = loadModule("../src/lib/submission-client.ts", { "./submission-validation": validation, "./supabase/client": {} });
+  const document = publishable(), unused = asset(4);
+  document.assets.push(unused);
+  const original = structuredClone(document);
+  const record = await client.saveSubmission(document, false);
+  assert.deepEqual(bodies[0].discardAssetIds, [unused.id]);
+  assert.deepEqual(bodies[0].document.assets, [document.assets[0]]);
+  assert.deepEqual(record.document, bodies[0].document);
+  assert.deepEqual(document, original);
+});

@@ -18,8 +18,10 @@ export type IconName =
   | "book"
   | "like"
   | "eye"
-  | "bookmark";
+  | "bookmark"
+  | "logout";
 const paths: Record<IconName, React.ReactNode> = {
+  logout: <path d="M9 4H4v16h5M13 8l4 4-4 4M8 12h13" />,
   arrow: (
     <>
       <path d="M4 12h16M14 6l6 6-6 6" />

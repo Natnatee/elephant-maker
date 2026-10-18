@@ -3,7 +3,7 @@
 import { useCallback, useId, useRef, useState } from "react";
 import TestFlash from "@/components/test-flash";
 
-export default function ProjectFlash({ title }: { title: string }) {
+export default function ProjectFlash({ title, projectId, preview }: { title: string; projectId?: string; preview?: boolean }) {
   const headingId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -75,7 +75,10 @@ export default function ProjectFlash({ title }: { title: string }) {
           <div className="space-y-6 p-4 sm:p-6">
 
             <TestFlash
+              key={JSON.stringify([projectId, preview])}
               embedded
+              projectId={projectId}
+              preview={preview}
               projectTitle={title}
               onBusyChange={handleBusyChange}
             />

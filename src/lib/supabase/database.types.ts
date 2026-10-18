@@ -56,6 +56,7 @@ type Project = {
   cover: string;
   compatibility_notes: string;
   contacts: Json;
+  content_data: Json;
   owner_id: string;
   status: "draft" | "published";
   readiness: "showcase" | "ready";
@@ -84,6 +85,7 @@ type Material = {
   quantity: number;
   unit: string;
   estimated_cost: number;
+  url: string | null;
   note: string | null;
 };
 type File = {
@@ -144,6 +146,21 @@ export type Database = {
           >,
         ],
         Exclude<keyof Project, "featured" | "created_at" | "updated_at">
+      >;
+      project_asset_cleanup_queue: Table<
+        { project_id: string; file_id: string; created_at: string },
+        "project_id" | "file_id",
+        [Relationship<"project_asset_cleanup_queue_file_id_project_id_fkey", ["file_id", "project_id"], "files", ["id", "project_id"]>]
+      >;
+      retired_project_assets: Table<
+        { id: string; project_id: string; path: string; storage_removed_at: string | null },
+        "id" | "project_id" | "path",
+        [Relationship<"retired_project_assets_project_id_fkey", ["project_id"], "projects", ["id"]>]
+      >;
+      project_drafts: Table<
+        { project_id: string; document: Json; updated_at: string },
+        "project_id" | "document",
+        [Relationship<"project_drafts_project_id_fkey", ["project_id"], "projects", ["id"], true>]
       >;
       steps: Table<
         Step,
@@ -257,7 +274,24 @@ export type Database = {
       >;
     };
     Views: { [_ in never]: never };
-    Functions: { [_ in never]: never };
+    Functions: {
+      register_project_asset: {
+        Args: { p_owner_id: string; p_project_id: string; p_asset: Json };
+        Returns: Json;
+      };
+      cleanup_project_assets: {
+        Args: { p_owner_id: string; p_project_id: string; p_asset_ids: string[] };
+        Returns: Json;
+      };
+      save_project_submission: {
+        Args: { p_project_id: string; p_document: Json; p_deploy?: boolean };
+        Returns: undefined;
+      };
+      validate_submission: {
+        Args: { p_project_id: string; d: Json; deploy: boolean };
+        Returns: undefined;
+      };
+    };
     Enums: { [_ in never]: never };
     CompositeTypes: { [_ in never]: never };
   };

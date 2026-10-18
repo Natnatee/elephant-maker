@@ -89,8 +89,7 @@ try {
         assert.equal(await page.evaluate(() => window.flashMock.installs), 1);
         await page.evaluate(() => window.flashMock.finish());
         await page.getByRole('log').filter({ hasText: outcome === 'failure' ? 'ไม่สำเร็จ' : 'ติดตั้งสำเร็จ' }).waitFor();
-        if (outcome === 'manual-required') assert.match(await page.getByRole('log').innerText(), /RESET/);
-        if (outcome === 'automatic') assert.equal(await page.getByRole('log').innerText(), 'ติดตั้งสำเร็จแล้ว');
+        if (outcome !== 'failure') assert.equal(await page.getByRole('log').innerText(), 'ติดตั้งสำเร็จ กดปุ่ม RESET บนบอร์ดเพื่อเริ่มใช้งาน โดยไม่ต้องกด BOOT');
       }
     }
     await page.waitForFunction(() => window.flashMock.closes === 1);

@@ -50,9 +50,9 @@ async function AccountContent() {
       .maybeSingle(),
     supabase
       .from("projects")
-      .select("title,slug,status,owner_id")
+      .select("id,title,slug,status,owner_id,project_drafts(document)")
       .eq("owner_id", user.id)
-      .eq("status", "draft"),
+      .order("created_at", { ascending: false }),
   ]);
 
 
@@ -67,10 +67,14 @@ async function AccountContent() {
       projects={
         projectsResult.error
           ? []
-          : ((projectsResult.data || []) as AccountProject[])
+          : ((projectsResult.data || []).map(project => {
+                        const draft = project.project_drafts?.document;
+                        const title = draft && typeof draft === "object" && !Array.isArray(draft) && typeof draft.title === "string" ? draft.title : project.title;
+                        return { id: project.id, title, slug: project.slug, status: project.status, owner_id: project.owner_id };
+                      }) as AccountProject[])
       }
       profileError={dataError(profileResult.error, "ข้อมูลโปรไฟล์")}
-      projectsError={dataError(projectsResult.error, "ร่างผลงาน")}
+      projectsError={dataError(projectsResult.error, "ผลงาน")}
     />
   );
 }

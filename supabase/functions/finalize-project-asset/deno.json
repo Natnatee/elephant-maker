@@ -1,0 +1,7 @@
+{
+  "lock": false,
+  "imports": {
+    "@supabase/supabase-js": "npm:@supabase/supabase-js@2.117.3",
+    "spark-md5": "npm:spark-md5@3.0.2"
+  }
+}
