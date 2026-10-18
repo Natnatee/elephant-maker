@@ -11,9 +11,7 @@ export function ProjectDocument({ projectId, document }: { projectId: string; do
       const provider = video.provider === "drive" ? "Google Drive" : "YouTube";
       return <figure key={block.id} className="project-video">
         <iframe src={video.embedUrl} title={`วิดีโอ ${provider}`} loading="lazy" referrerPolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-presentation" allow="encrypted-media; fullscreen; picture-in-picture" allowFullScreen />
-        <figcaption><a className="project-material-link" href={video.sourceUrl} target="_blank" rel="noopener noreferrer">ดูวิดีโอบน {provider} ↗</a>
-          {video.provider === "drive" && <p className="muted">หากดูไม่ได้ เจ้าของไฟล์ต้องตั้งค่าการแชร์ Google Drive เป็น “ทุกคนที่มีลิงก์” และอนุญาตให้ดูได้</p>}
-        </figcaption>
+
       </figure>;
     }
     const asset = document.assets.find((asset) => asset.id === block.assetId);
