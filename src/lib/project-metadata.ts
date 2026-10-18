@@ -26,12 +26,13 @@ export function projectMetadata(project: Pick<Project, "slug" | "title" | "highl
   const url = new URL(`/projects/${encodeURIComponent(project.slug)}`, publicSiteUrl()).href;
   const image = { url: `${url}/opengraph-image`, width: 1200, height: 630, type: "image/png", alt: `${project.title} | Elephant Maker` };
   const description = project.highlight ?? "";
+  const shareTitle = description.trim() ? `${project.title} : ${description.trim()}` : project.title;
   return {
     metadataBase: publicSiteUrl(),
     title: project.title,
     description,
     alternates: { canonical: url },
-    openGraph: { title: project.title, description, type: "article", locale: "th_TH", siteName: "Elephant Maker", url, images: [image] },
-    twitter: { card: "summary_large_image", title: project.title, description, images: [image] },
+    openGraph: { title: shareTitle, description, type: "article", locale: "th_TH", siteName: "Elephant Maker", url, images: [image] },
+    twitter: { card: "summary_large_image", title: shareTitle, description, images: [image] },
   };
 }

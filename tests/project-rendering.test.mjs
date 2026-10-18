@@ -29,10 +29,15 @@ test("public metadata uses canonical production origin and highlight only", () =
     assert.equal(result.alternates.canonical, "https://maker.example/projects/example");
     assert.equal(result.openGraph.url, result.alternates.canonical);
     assert.equal(result.description, project.highlight);
+    assert.equal(result.title, project.title);
+    assert.equal(result.openGraph.title, `${project.title} : ${project.highlight}`);
+    assert.equal(result.twitter.title, result.openGraph.title);
     assert.equal(result.twitter.card, "summary_large_image");
     assert.equal(result.openGraph.images[0].url, "https://maker.example/projects/example/opengraph-image");
     for (const highlight of [undefined, ""]) {
       const legacy = metadata.projectMetadata({ ...project, highlight });
+      assert.equal(legacy.openGraph.title, project.title);
+      assert.equal(legacy.twitter.title, project.title);
       assert.equal(legacy.description, "");
       assert.equal(legacy.twitter.description, "");
       assert.ok(!JSON.stringify(legacy).includes(project.summary));
