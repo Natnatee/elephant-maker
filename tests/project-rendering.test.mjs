@@ -95,6 +95,9 @@ test("video rendering allowlists embeds, preserves order and hides captions", ()
   assert.match(html, /youtube-nocookie\.com\/embed\/dQw4w9WgXcQ/);
   assert.match(html, /sandbox="allow-scripts allow-same-origin allow-presentation"/);
   assert.match(html, /referrerPolicy="no-referrer"/);
+  assert.match(html, /allow="encrypted-media; fullscreen; picture-in-picture"/);
+  assert.match(html, /allowFullScreen=""/);
+  assert.ok(!html.includes("<a "), "video figures have no source links or overlays");
   assert.ok(!html.includes("ทุกคนที่มีลิงก์"));
   assert.ok(!html.includes("<figcaption"));
   assert.ok(!html.includes("javascript:"));

@@ -4,17 +4,24 @@
   line-height: 1.7;
   overflow-wrap: anywhere;
 }
-.project-video { margin: 1.5rem 0; }
+.project-video {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  aspect-ratio: 16 / 9;
+  margin: 1.5rem 0;
+}
 .project-video iframe {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
-  aspect-ratio: 16 / 9;
+  height: 100%;
+  min-width: 0;
   border: 0;
   border-radius: 12px;
   background: var(--surface-soft);
 }
-.project-video figcaption { margin-top: .75rem; line-height: 1.7; }
-.project-video figcaption p { margin-top: .5rem; font-size: .875rem; }
 
 .project-comment-reply { border-left: 3px solid var(--border); padding-left: 12px; margin: 8px 0; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 100px; overflow-y: auto; font-size: 13px; }
 .project-comment-reply-button { margin-left: 20px; }
