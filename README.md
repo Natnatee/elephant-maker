@@ -36,6 +36,17 @@ NEXT_PUBLIC_SITE_URL=http://localhost:3000
 
 ไม่มี `src/data/mock-db.json`, `/login/demo` หรือ `src/lib/drafts.ts` และไม่เก็บฟอร์มเป็น localStorage draft
 
+## อ่าน firmware จากบอร์ด USB
+
+ใน `/submit` มีปุ่ม **อ่านจากบอร์ด USB** ใช้ Chrome/Edge บนคอมผ่าน HTTPS หรือ localhost ปิด Serial Monitor ก่อน และยอมรับคำเตือนข้อมูลลับก่อนเลือกพอร์ต หากต่อไม่ได้ให้กด BOOT ค้างแล้วกด RESET
+
+- ใช้ `esptool-js` อ่านชนิดชิปและขนาด flash จริง รองรับ ESP32/ESP32-C3 ขนาด 1–16 MB ไม่เดาขนาดจากชื่อบอร์ดหรือ USB ID
+- โหลด stub เข้า RAM แล้วอ่าน flash ทั้งหมดจาก address 0 ตรวจจำนวน bytes และ MD5 กับอุปกรณ์ก่อนเปิดให้ดาวน์โหลด ไม่มีคำสั่งเขียนหรือลบ flash
+- backup อยู่ใน browser จนดาวน์โหลด ไม่ส่งเซิร์ฟเวอร์อัตโนมัติ อาจมี Wi-Fi password/token/NVS และข้อมูลส่วนตัว การอ่านอาจใช้หลายนาที ห้ามถอดสายระหว่างทำงาน กด RESET หลังเสร็จเพื่อกลับเข้าโปรแกรมเดิม
+- ตรวจได้เฉพาะชิป ไม่ยืนยันรุ่น PCB เช่น CYD และไม่ยืนยันว่า backup เหมาะแก่การเผยแพร่หรือ clone ไปอีกเครื่อง
+- ระบบอัปโหลด/ติดตั้งยังรองรับเฉพาะ merged ESP32-C3 SuperMini ตาม validator เดิม **ไม่รับ backup ESP32/CYD เป็น C3** การรองรับการเผยแพร่ CYD ต้องเพิ่ม board/partition contract และ validation แยกก่อน
+- ไฟล์ทดสอบอุปกรณ์จริงเก็บเฉพาะ `.local-firmware/` ซึ่งถูก gitignore และห้าม deploy
+
 ## ฟอร์ม 5 ส่วน
 
 1. **Hero** — ชื่อ Highlight แท็กหลายตัว ภาพปก/ภาพประกอบ MCU firmware และไฟล์โมเดล

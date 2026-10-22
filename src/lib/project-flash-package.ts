@@ -10,9 +10,9 @@ export type ProjectFlashPackage = {
 type ProjectFirmwareManifest = {
   id: string;
   name: string;
-  chip: "ESP32-C3";
-  board: "ESP32-C3 SuperMini";
-  boardId: "esp32-c3-supermini";
+  chip: "ESP32-C3" | "ESP32";
+  board: "ESP32-C3 SuperMini" | "ESP32-CYD";
+  boardId: "esp32-c3-supermini" | "esp32-cyd";
   flashBytes: number;
   byteLength: number;
   sha256: string;
@@ -47,8 +47,8 @@ export async function loadProjectFlashPackage(
     if (source) {
       const project = manifest as ProjectFirmwareManifest;
       if (!project || project.id !== source.projectId || !UUID.test(project.id) ||
-        typeof project.name !== "string" || project.chip !== "ESP32-C3" ||
-        project.board !== "ESP32-C3 SuperMini" || project.boardId !== "esp32-c3-supermini" ||
+        typeof project.name !== "string" || !((project.chip === "ESP32-C3" && project.board === "ESP32-C3 SuperMini" && project.boardId === "esp32-c3-supermini") ||
+          (project.chip === "ESP32" && project.board === "ESP32-CYD" && project.boardId === "esp32-cyd")) ||
         project.scope !== "project" || project.flashBytes !== 4194304 ||
         !Number.isSafeInteger(project.byteLength) || project.byteLength <= 0 || project.byteLength > 4194304 ||
         !Number.isSafeInteger(project.applicationOffset) || project.applicationOffset < 0 ||

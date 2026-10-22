@@ -70,8 +70,8 @@ export function validateSubmissionDocument(input: unknown, deploy = false): Subm
   const coverId = input.coverId === null ? null : reference(input.coverId, "image");
   const galleryIds = references(input.galleryIds, "image");
   const firmwareId = input.firmwareId === null ? null : reference(input.firmwareId, "firmware");
-  if (input.boardId !== "" && input.boardId !== "esp32-c3-supermini") fail("ยังไม่รองรับบอร์ดนี้");
-  if (firmwareId && input.boardId !== "esp32-c3-supermini") fail("กรุณาระบุบอร์ดของไฟล์ MCU");
+  if (input.boardId !== "" && input.boardId !== "esp32-c3-supermini" && input.boardId !== "esp32-cyd") fail("ยังไม่รองรับบอร์ดนี้");
+  if (firmwareId && !input.boardId) fail("กรุณาระบุบอร์ดของไฟล์ MCU");
   const modelIds = references(input.modelIds, "model");
   const blocks = list(input.blocks).map<ContentBlock>(value => {
     if (!object(value)) fail();
@@ -124,5 +124,5 @@ export function validateSubmissionDocument(input: unknown, deploy = false): Subm
   if (new Set(tags).size !== tags.length) fail("แท็กซ้ำ");
   const category = PROJECT_CATEGORIES.find(value => tags.includes(value)) ?? (legacyCategory || (tags.length ? "อิเล็กทรอนิกส์" : ""));
   if (deploy && (!title || !summary || !tags.length || !coverId)) fail("กรุณาใส่ชื่อ แท็ก Summary และรูปปกก่อน Deploy");
-  return { version: 1, id: projectId, title, category: category as SubmissionDocument["category"], tags, summary, highlight, coverId, galleryIds, firmwareId, boardId: firmwareId ? "esp32-c3-supermini" : "", modelIds, assets: assets.filter(asset => used.has(asset.id)), materials, blocks, contacts };
+  return { version: 1, id: projectId, title, category: category as SubmissionDocument["category"], tags, summary, highlight, coverId, galleryIds, firmwareId, boardId: firmwareId ? input.boardId as SubmissionDocument["boardId"] : "", modelIds, assets: assets.filter(asset => used.has(asset.id)), materials, blocks, contacts };
 }

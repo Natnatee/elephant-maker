@@ -11,7 +11,7 @@ export type TestFlashPackage = {
   applicationOffset: number;
   applicationKind: "factory" | "ota_0";
   byteLength: number;
-  chip: "ESP32-C3";
+  chip: "ESP32-C3" | "ESP32";
 };
 
 const TABLE = 0x8000;
@@ -32,6 +32,11 @@ export function validateTestFlashPackage(bytes: Uint8Array): TestFlashPackage {
   if (!bytes.length) fail("ไฟล์เฟิร์มแวร์ว่าง");
   if (bytes.length > MAX_BYTES) fail("ไฟล์มีขนาดเกิน 16MiB");
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const bootOffset = bytes[0] === 0xe9 ? 0 : 0x1000;
+  const chip = bootOffset === 0 ? "ESP32-C3" : "ESP32";
+  const chipId = chip === "ESP32" ? 0 : 5;
+  if (bootOffset && !bytes.subarray(0, bootOffset).every(b => b === 0xff))
+    fail("ESP32: magic/พื้นที่ก่อน bootloader 0x1000 ต้องเป็น FF");
   const image = (offset: number, limit: number, name: string) => {
     const requireBytes = (end: number) => {
       if (end > bytes.length || end > limit)
@@ -40,8 +45,8 @@ export function validateTestFlashPackage(bytes: Uint8Array): TestFlashPackage {
     requireBytes(offset + 24);
     if (bytes[offset] !== 0xe9)
       fail(`${name}: magic ไม่ใช่ E9 ต้องเป็น merged binary ที่ offset 0`);
-    if (view.getUint16(offset + 12, true) !== 5)
-      fail(`${name}: chip ID ไม่ใช่ ESP32-C3`);
+    if (view.getUint16(offset + 12, true) !== chipId)
+      fail(`${name}: chip ID ไม่ใช่ ${chip}`);
     const count = bytes[offset + 1];
     if (count < 1 || count > 16) fail(`${name}: จำนวน segment ไม่ถูกต้อง`);
     const hash = bytes[offset + 23];
@@ -62,12 +67,12 @@ export function validateTestFlashPackage(bytes: Uint8Array): TestFlashPackage {
     if (bytes[end - 1] !== checksum) fail(`${name}: XOR checksum ไม่ถูกต้อง`);
     return end + (hash ? 32 : 0);
   };
-  const bootloaderEnd = image(0, TABLE, "Bootloader");
+  const bootloaderEnd = image(bootOffset, TABLE, "Bootloader");
   const writeRanges: TestFlashWriteRange[] = [
-    { kind: "bootloader", offset: 0, byteLength: bootloaderEnd },
+    { kind: "bootloader", offset: bootOffset, byteLength: bootloaderEnd - bootOffset },
     { kind: "partition-table", offset: TABLE, byteLength: 0xc00 },
   ];
-  const sizeCode = bytes[3] >>> 4;
+  const sizeCode = bytes[bootOffset + 3] >>> 4;
   if (sizeCode > 4) fail("รหัสขนาดแฟลชไม่รองรับ (รองรับ 1/2/4/8/16MB)");
   const flashBytes = 1024 * 1024 * 2 ** sizeCode;
   if (bytes.length > flashBytes) fail("ไฟล์มีขนาดเกินความจุแฟลชใน header");
@@ -127,7 +132,7 @@ export function validateTestFlashPackage(bytes: Uint8Array): TestFlashPackage {
     if (type === 1 && subtype === 0) {
       if (++otadataCount > 1)
         fail("พบ otadata partition ซ้ำ ไม่รองรับมากกว่าหนึ่ง partition");
-      if (!erased(offset, end))
+      if (bytes.length !== flashBytes && !erased(offset, end))
         fail(
           "otadata ต้องเป็น FF ทั้งหมด: กรุณา merge bootloader+partitions+firmware ใหม่โดยไม่ใส่ boot_app0 / otadata",
         );
@@ -185,6 +190,6 @@ export function validateTestFlashPackage(bytes: Uint8Array): TestFlashPackage {
     applicationOffset: selected.offset,
     applicationKind: factory ? "factory" : "ota_0",
     byteLength: bytes.length,
-    chip: "ESP32-C3",
+    chip,
   };
 }

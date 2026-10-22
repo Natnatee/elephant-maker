@@ -36,6 +36,21 @@ export async function prepareC3DownloadSession(
   }
 }
 
+export async function assertDeviceSecurity(loader: Pick<ESPLoader, "chip" | "readReg" | "getSecurityInfo">) {
+  if (loader.chip.CHIP_NAME === "ESP32") {
+    // Classic ESP32 ROM lacks GET_SECURITY_INFO. Read BLOCK0 eFuses only.
+    const word0 = await loader.readReg(0x3ff5a000);
+    const word6 = await loader.readReg(0x3ff5a018);
+    if ((word0 & (0x7f << 20)) || (word6 & ((1 << 4) | (1 << 5) | (1 << 7) | (1 << 8) | (1 << 9))))
+      throw new Error("ESP32 เปิด Flash Encryption / Secure Boot / download restrictions หยุดก่อนเขียน");
+    return;
+  }
+  if (loader.chip.CHIP_NAME !== "ESP32-C3") throw new Error("ไม่รองรับชิปนี้ หยุดก่อนเขียน");
+  const security = await loader.getSecurityInfo();
+  if (security.chipId !== 5 || security.parsedFlags.SECURE_BOOT_EN || security.parsedFlags.SECURE_DOWNLOAD_ENABLE || security.flashCryptCnt !== 0)
+    throw new Error("สถานะความปลอดภัย Secure Boot / Flash Encryption / Secure Download ไม่รองรับ หยุดก่อนเขียน");
+}
+
 export async function inspectFlashDevice(
   port: SerialPort,
   log: (line: string) => void,
@@ -52,31 +67,21 @@ export async function inspectFlashDevice(
   try {
     // The user has already entered download mode. Do not auto-reset into application code.
     await loader.connect("no_reset", 3);
-    if (loader.chip.CHIP_NAME !== "ESP32-C3") {
+    if (loader.chip.CHIP_NAME !== "ESP32-C3" && loader.chip.CHIP_NAME !== "ESP32") {
       throw new Error(
         `พบ ${loader.chip.CHIP_NAME} แต่หน้านี้รองรับ ESP32-C3 เท่านั้น`,
       );
     }
-    const security = await loader.getSecurityInfo();
-    if (
-      security.chipId !== 5 ||
-      security.parsedFlags.SECURE_BOOT_EN ||
-      security.parsedFlags.SECURE_DOWNLOAD_ENABLE ||
-      security.flashCryptCnt !== 0
-    ) {
-      throw new Error(
-        "บอร์ดมีการตั้งค่า Secure Boot / Flash Encryption / Secure Download ที่หน้านี้ไม่รองรับ หยุดก่อนเขียน",
-      );
-    }
-    await prepareC3DownloadSession(loader);
+    await assertDeviceSecurity(loader);
+    if (loader.chip.CHIP_NAME === "ESP32-C3") await prepareC3DownloadSession(loader);
     const description = await loader.chip.getChipDescription(loader);
     const c3 = loader.chip as typeof loader.chip & {
       getMajorChipVersion(loader: ESPLoader): Promise<number>;
       getMinorChipVersion(loader: ESPLoader): Promise<number>;
     };
-    const revision =
-      (await c3.getMajorChipVersion(loader)) * 100 +
-      (await c3.getMinorChipVersion(loader));
+    const revision = loader.chip.CHIP_NAME === "ESP32"
+      ? (await (loader.chip as typeof loader.chip & { getChipRevision(loader: ESPLoader): Promise<number> }).getChipRevision(loader)) * 100
+      : (await c3.getMajorChipVersion(loader)) * 100 + (await c3.getMinorChipVersion(loader));
     await loader.chip.postConnect?.(loader);
     // This helper executes in RAM only; it does not replace firmware in Flash.
     await loader.runStub();
@@ -97,14 +102,16 @@ export async function inspectFlashDevice(
 }
 
 export function checkFlashCompatibility(
-  device: Pick<FlashDevice, "flashBytes" | "revision">,
+  device: Pick<FlashDevice, "flashBytes" | "revision"> & { loader?: Pick<ESPLoader, "chip"> },
   bytes: Uint8Array,
   info: TestFlashPackage,
 ) {
+  if (device.loader && device.loader.chip.CHIP_NAME !== info.chip)
+    throw new Error("ชิปไม่ตรงกับเฟิร์มแวร์ หยุดก่อนเขียน");
   if (device.flashBytes !== info.flashBytes)
     throw new Error("ขนาด Flash ของบอร์ดไม่ตรงกับชุดเฟิร์มแวร์ หยุดก่อนเขียน");
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  for (const offset of [0, info.applicationOffset]) {
+  for (const offset of [info.chip === "ESP32" ? 0x1000 : 0, info.applicationOffset]) {
     const legacyMinimum = bytes[offset + 14];
     const minimum = view.getUint16(offset + 15, true);
     const maximum = view.getUint16(offset + 17, true);
@@ -113,7 +120,7 @@ export function checkFlashCompatibility(
       !(maximum === 65535 && minimum === 0 && legacyMinimum !== 0);
     const compatible = useFull
       ? device.revision >= minimum && device.revision <= maximum
-      : device.revision % 100 >= legacyMinimum;
+      : (info.chip === "ESP32" ? Math.floor(device.revision / 100) : device.revision % 100) >= legacyMinimum;
     if (!compatible) {
       throw new Error(
         "revision ของชิปไม่อยู่ในช่วงที่เฟิร์มแวร์รองรับ หยุดก่อนเขียน",
@@ -127,7 +134,7 @@ export async function verifyPackageIntegrity(
   info: TestFlashPackage,
 ) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  for (const offset of [0, info.applicationOffset]) {
+  for (const offset of [info.chip === "ESP32" ? 0x1000 : 0, info.applicationOffset]) {
     if (bytes[offset + 23] !== 1) continue;
     let cursor = offset + 24;
     for (let segment = 0; segment < bytes[offset + 1]; segment++) {
@@ -172,14 +179,7 @@ export async function installFlashPackage(
   checkFlashCompatibility(device, bytes, info);
   await verifyPackageIntegrity(bytes, info);
   // Recheck cached ROM security information before issuing the first destructive command.
-  const security = await device.loader.getSecurityInfo();
-  if (
-    security.chipId !== 5 ||
-    security.parsedFlags.SECURE_BOOT_EN ||
-    security.parsedFlags.SECURE_DOWNLOAD_ENABLE ||
-    security.flashCryptCnt !== 0
-  )
-    throw new Error("สถานะความปลอดภัยไม่รองรับ หยุดก่อนเขียน");
+  await assertDeviceSecurity(device.loader);
   const fileArray = info.writeRanges.map((range) => ({
     address: range.offset,
     // Reset only the validated OTA metadata partition, including both selection sectors.

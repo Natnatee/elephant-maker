@@ -2,6 +2,9 @@ export const SUPERMINI_BOARD = {
   id: "esp32-c3-supermini",
   name: "ESP32-C3 SuperMini",
   chip: "ESP32-C3",
+  flashBytes: 4194304,
+  bootloaderOffset: 0,
+  imageChipId: 5,
   flashSize: "4 MB",
   image: "/board/esp32c3Supermini.webp",
   usbFilters: [{ usbVendorId: 0x303a, usbProductId: 0x1001 }],
@@ -12,6 +15,33 @@ export const SUPERMINI_BOARD = {
   ],
   afterFlash: "กดแล้วปล่อย RESET โดยไม่ต้องกด BOOT เพื่อเริ่มโปรแกรม",
 } as const;
+
+export const CYD_BOARD = {
+  id: "esp32-cyd",
+  name: "ESP32-CYD",
+  chip: "ESP32",
+  flashBytes: 4194304,
+  bootloaderOffset: 0x1000,
+  imageChipId: 0,
+  flashSize: "4 MB",
+  image: "/board/esp32-cyd.jpg",
+  usbFilters: [],
+  prepareSteps: ["เสียบ USB ที่ส่งข้อมูลได้ และปิด Serial Monitor", "กด BOOT ค้าง กดแล้วปล่อย RESET จากนั้นปล่อย BOOT", "เลือกพอร์ตของบอร์ด"],
+  afterFlash: "กด RESET เพื่อเริ่มโปรแกรม",
+} as const;
+
+export const FLASH_BOARDS = [SUPERMINI_BOARD, CYD_BOARD] as const;
+export type FlashBoardId = typeof FLASH_BOARDS[number]["id"];
+export type FirmwareChip = typeof FLASH_BOARDS[number]["chip"];
+export function getFlashBoard(id: unknown) {
+  return FLASH_BOARDS.find(board => board.id === id);
+}
+export function getFlashBoardForChip(chip: unknown) {
+  return FLASH_BOARDS.find(board => board.chip === chip);
+}
+export function firmwareBootloaderOffset(chip: FirmwareChip) {
+  return chip === "ESP32" ? 0x1000 : 0;
+}
 
 export type FlashErrorStage = "file" | "connect" | "flash";
 

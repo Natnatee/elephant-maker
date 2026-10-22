@@ -51,7 +51,7 @@ export async function loadSubmissionForEditor(projectId: string): Promise<Submis
   return { document, status: project.status, updatedAt: draft?.updated_at ?? null };
 }
 
-export async function validateStoredFirmware(supabase: SubmissionClient, path: string) {
+export async function validateStoredFirmware(supabase: SubmissionClient, path: string, boardId?: SubmissionDocument["boardId"]) {
   const { data: info, error: infoError } = await supabase.storage.from(ASSET_BUCKET).info(path);
   if (infoError || !info?.size || info.size > 4194304) throw new SubmissionError("อ่านไฟล์ MCU ไม่สำเร็จ", 400);
   const { data: blob, error } = await supabase.storage.from(ASSET_BUCKET).download(path);
@@ -60,12 +60,13 @@ export async function validateStoredFirmware(supabase: SubmissionClient, path: s
   try {
     const packageInfo = validateTestFlashPackage(bytes);
     if (packageInfo.flashBytes !== 4194304) throw new Error("board capacity");
+        if (boardId !== undefined && (boardId === "esp32-cyd" ? packageInfo.chip !== "ESP32" : boardId !== "esp32-c3-supermini" || packageInfo.chip !== "ESP32-C3")) throw new Error("board chip mismatch");
     await verifyPackageIntegrity(bytes, packageInfo);
     const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
     const sha256 = Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("");
     return { bytes, info: packageInfo, sha256 };
   } catch {
-    throw new SubmissionError("ไฟล์ MCU ไม่ตรงกับ ESP32-C3 SuperMini กรุณาใช้ไฟล์ .bin แบบรวมจากผล build", 400);
+    throw new SubmissionError("ไฟล์ MCU ไม่ตรงกับบอร์ด C3/CYD 4MB หรือไฟล์เสียหาย ต้องใช้ merged binary หรือ backup ที่รองรับ", 400);
   }
 }
 
@@ -93,7 +94,7 @@ export async function saveProjectSubmission(input: unknown, deploy: boolean, dis
     const asset = document.assets.find(asset => asset.id === document.firmwareId)!;
     const { data, error } = await supabase.from("files").select("storage_path,sha256").eq("project_id", document.id).eq("id", asset.id).maybeSingle();
     if (error || !data?.storage_path || data.storage_path !== asset.path) throw new SubmissionError("ไม่พบไฟล์ MCU กรุณาอัปโหลดใหม่");
-    const checked = await validateStoredFirmware(supabase, data.storage_path);
+    const checked = await validateStoredFirmware(supabase, data.storage_path, document.boardId);
     if (checked.sha256 !== data.sha256 || checked.sha256 !== asset.sha256) throw new SubmissionError("ไฟล์ MCU เปลี่ยนแปลง กรุณาอัปโหลดใหม่");
   }
   for (let offset = 0; offset < cleanupIds.length; offset += 100) {

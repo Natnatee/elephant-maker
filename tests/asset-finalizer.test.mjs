@@ -105,13 +105,13 @@ const noRpc = (state) => assert.ok(!state.calls.some(([action]) => action === "r
 
 // Synthetic merged C3 package: real parser, XOR, image SHA and partition MD5.
 // All bytes are generated in memory; no firmware fixture or device is needed.
-function firmwareBytes() {
-  const bytes = new Uint8Array(0x10050).fill(255);
+function firmwareBytes(chip = "ESP32-C3", full = false) {
+  const bytes = new Uint8Array(full ? 4194304 : 0x10050).fill(255);
   const view = new DataView(bytes.buffer);
-  for (const offset of [0, 0x10000]) {
+  for (const offset of [chip === "ESP32" ? 0x1000 : 0, 0x10000]) {
     bytes.fill(0, offset, offset + 80);
     bytes[offset] = 0xe9; bytes[offset + 1] = 1; bytes[offset + 3] = 0x20;
-    view.setUint16(offset + 12, 5, true);
+    view.setUint16(offset + 12, chip === "ESP32" ? 0 : 5, true);
     bytes[offset + 23] = 1;
     view.setUint32(offset + 28, 4, true);
     bytes.set([1, 2, 3, 4], offset + 32);
@@ -220,6 +220,20 @@ test("Edge validates real firmware structure, SHA and MD5 before registration an
     const fresh = harness(firmwareOptions(corrupt));
     await failure(await fresh.handler(request(firmwareBody(corrupt))), 400);
     noRpc(fresh.state);
+  }
+});
+
+test("Edge accepts classic ESP32 merged/full backup and checks SHA at 0x1000 independently", async () => {
+  for (const full of [false, true]) {
+    const bytes = firmwareBytes("ESP32", full);
+    const { handler } = harness(firmwareOptions(bytes));
+    const response = await handler(request(firmwareBody(bytes)));
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).asset.sha256, createHash("sha256").update(bytes).digest("hex"));
+    bytes[0x1030] ^= 1;
+    const invalid = harness(firmwareOptions(bytes));
+    await failure(await invalid.handler(request(firmwareBody(bytes))), 400);
+    noRpc(invalid.state);
   }
 });
 

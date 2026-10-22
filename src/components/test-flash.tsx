@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { SUPERMINI_BOARD } from "@/lib/flash-boards";
+
+import { getFlashBoardForChip, SUPERMINI_BOARD } from "@/lib/flash-boards";
 import { loadProjectFlashPackage, type ProjectFlashPackage } from "@/lib/project-flash-package";
 import { checkFlashCompatibility, inspectFlashDevice, installFlashPackage, type FlashDevice } from "@/lib/test-flash-device";
 
@@ -14,9 +15,10 @@ export type TestFlashProps = {
 };
 
 type Phase = "loading" | "ready" | "connecting" | "countdown" | "writing" | "success" | "error";
-const matchesBoard = (port: SerialPort) => {
+const matchesBoard = (port: SerialPort, board: ReturnType<typeof getFlashBoardForChip>) => {
+  if (!board || board.usbFilters.length === 0) return true;
   const info = port.getInfo();
-  return SUPERMINI_BOARD.usbFilters.some((filter) =>
+  return board.usbFilters.some((filter) =>
     info.usbVendorId === filter.usbVendorId && info.usbProductId === filter.usbProductId);
 };
 const supportedBrowser = () => window.isSecureContext && "serial" in navigator &&
@@ -36,6 +38,7 @@ export default function TestFlash({ onBusyChange, projectId, preview }: TestFlas
   const [message, setMessage] = useState("กำลังโหลดและตรวจเฟิร์มแวร์…");
   const [progress, setProgress] = useState(0);
   const [hasFirmware, setHasFirmware] = useState(false);
+    const [board, setBoard] = useState<NonNullable<ReturnType<typeof getFlashBoardForChip>>>(SUPERMINI_BOARD);
   const firmware = useRef<ProjectFlashPackage | null>(null);
   const ports = useRef<SerialPort[]>([]);
   const busy = useRef(false);
@@ -65,11 +68,14 @@ export default function TestFlash({ onBusyChange, projectId, preview }: TestFlas
       });
     } else {
       void navigator.serial.getPorts().then((granted) => {
-        if (!prefetch.signal.aborted) ports.current = granted.filter(matchesBoard);
+        if (!prefetch.signal.aborted) ports.current = granted;
       }).catch(() => {});
       void loadProjectFlashPackage(prefetch.signal, projectId === undefined ? undefined : { projectId, preview }).then((loaded) => {
         if (prefetch.signal.aborted) return;
+        const profile = getFlashBoardForChip(loaded.info.chip);
+        if (!profile) throw new Error("ไม่รองรับบอร์ดนี้");
         firmware.current = loaded;
+        setBoard(profile);
         setHasFirmware(true);
         setPhase("ready");
         setMessage("เฟิร์มแวร์พร้อม กด Flash เพื่อติดตั้ง");
@@ -123,16 +129,17 @@ export default function TestFlash({ onBusyChange, projectId, preview }: TestFlas
     let startedWriting = false;
     try {
       // Keep the chooser in the original user activation, before any await.
-      const choice = ports.current.length === 1
-        ? Promise.resolve(ports.current[0])
-        : navigator.serial.requestPort({ filters: SUPERMINI_BOARD.usbFilters.map((filter) => ({ ...filter })) });
+      const matchingPorts = ports.current.filter(port => matchesBoard(port, board));
+      const choice = matchingPorts.length === 1
+        ? Promise.resolve(matchingPorts[0])
+        : navigator.serial.requestPort({ filters: board.usbFilters.map((filter) => ({ ...filter })) });
       onBusyChange?.(true);
       setPhase("connecting");
       setProgress(0);
       setMessage("กำลังเชื่อมต่อและตรวจบอร์ด…");
       const port = await choice;
       signal.throwIfAborted();
-      if (!matchesBoard(port)) throw new Error("บอร์ดไม่ตรงกับโปรเจกต์นี้");
+      if (!matchesBoard(port, board)) throw new Error("บอร์ดไม่ตรงกับโปรเจกต์นี้");
       ports.current = [port];
       selectedPort.current = port;
       current = await inspectFlashDevice(port, () => {});
@@ -159,7 +166,7 @@ export default function TestFlash({ onBusyChange, projectId, preview }: TestFlas
       if (mounted.current) {
         setProgress(100);
         setPhase("success");
-        setMessage("ติดตั้งสำเร็จ กดปุ่ม RESET บนบอร์ดเพื่อเริ่มใช้งาน โดยไม่ต้องกด BOOT");
+        setMessage(`ติดตั้งสำเร็จ · ${board.afterFlash}`);
       }
     } catch (error) {
       if (signal.aborted && selectedPort.current) ports.current = [];
@@ -192,7 +199,12 @@ export default function TestFlash({ onBusyChange, projectId, preview }: TestFlas
   return (
     <div className="space-y-4">
       <div className="space-y-1 text-sm">
-        {SUPERMINI_BOARD.prepareSteps.map((step) => <p key={step}>{step}</p>)}
+        {/* eslint-disable-next-line @next/next/no-img-element -- Small static board reference, also used by the standalone browser harness. */}
+                <img src={board.image} alt={board.name} width={180} height={120} className="h-28 w-44 object-contain" />
+                <p>{board.name} · {board.chip} · {board.flashSize}</p>
+                <p>ตรวจว่าบอร์ดจริงตรงกับภาพ · USB ยืนยันได้เฉพาะชิป</p>
+                {board.prepareSteps.map((step) => <p key={step}>{step}</p>)}
+                <p>ติดตั้งเฉพาะโปรแกรม ไม่ล้าง flash ทั้งหมด และไม่คัดลอก NVS/ไฟล์ข้อมูลจาก backup</p>
       </div>
       <div role="log" aria-live="polite" aria-atomic="true" className="min-h-32 whitespace-pre-wrap rounded border border-[var(--border)] p-4 text-sm">
         {message}

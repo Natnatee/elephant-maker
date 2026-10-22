@@ -13,7 +13,7 @@ const sha = async (bytes: Uint8Array) => new Uint8Array(await crypto.subtle.dige
 
 async function integrity(bytes: Uint8Array, info: TestFlashPackage) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  for (const offset of [0, info.applicationOffset]) {
+  for (const offset of [info.chip === "ESP32" ? 0x1000 : 0, info.applicationOffset]) {
     if (bytes[offset + 23] !== 1) continue;
     let cursor = offset + 24;
     for (let i = 0; i < bytes[offset + 1]; i++) cursor += 8 + view.getUint32(cursor + 4, true);
@@ -134,7 +134,7 @@ Deno.serve(async req => {
           const parsed = validateTestFlashPackage(bytes);
           if (parsed.flashBytes !== 4194304) throw new Error();
           await integrity(bytes, parsed);
-        } catch { throw new Failure(400, "ไฟล์ MCU ไม่ตรงกับ ESP32-C3 SuperMini หรือไฟล์เสียหาย"); }
+        } catch { throw new Failure(400, "ไฟล์ MCU ไม่ตรงกับ C3 SuperMini / ESP32-CYD 4MB หรือไฟล์เสียหาย"); }
         sha256 = hex(await sha(bytes));
       } else {
         const valid = file.mimeType === "image/jpeg" ? bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255

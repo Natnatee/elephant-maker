@@ -115,11 +115,12 @@ function harness(options = {}) {
     "./submission-types": types, "./submission-validation": validation,
     "./test-flash-package": { validateTestFlashPackage: () => {
       if (state.packageInvalid) throw new Error("INTERNAL_PACKAGE_DETAIL");
-      return { flashBytes: state.flashBytes, applicationOffset: 65536 };
+      return { flashBytes: state.flashBytes, applicationOffset: 65536, chip: state.chip ?? "ESP32-C3" };
     } },
     "./test-flash-device": { verifyPackageIntegrity: async () => { if (state.integrityInvalid) throw new Error("INTERNAL_INTEGRITY_DETAIL"); } },
   });
   const imports = {
+    "@/lib/flash-boards": loadModule("../src/lib/flash-boards.ts"),
     "@/lib/submission-server": server, "@/lib/submission-validation": validation, "@/lib/submission-http": http,
     "@/lib/supabase/server": { createClient: async () => db },
     "next/cache": { revalidatePath: (path) => state.calls.push(["revalidate", path]) },
@@ -306,6 +307,22 @@ async function firmwareHarness(options = {}) {
   const result = harness({ draft: { document }, files: [{ ...fileRow("firmware"), sha256: digest }], ...options });
   return { ...result, document, digest };
 }
+
+test("CYD manifest and Save bind the selected board to actual validated chip", async () => {
+  const { routes, state, server, document } = await firmwareHarness({ chip: "ESP32" });
+  document.boardId = "esp32-cyd";
+  state.draft.document = document;
+  const response = await routes.firmware.GET(new Request(`${origin}/?preview=1`), params());
+  assert.equal(response.status, 200);
+  const metadata = await response.json();
+  assert.equal(metadata.chip, "ESP32");
+  assert.equal(metadata.boardId, "esp32-cyd");
+  assert.equal(metadata.board, "ESP32-CYD");
+  assert.equal((await server.saveProjectSubmission(document, false)).document.boardId, "esp32-cyd");
+  state.chip = "ESP32-C3";
+  await assert.rejects(server.saveProjectSubmission(document, false), validation.SubmissionError);
+  await assertFailure(await routes.firmware.GET(new Request(`${origin}/?preview=1`), params()), 400);
+});
 
 test("private firmware requires owner preview and returns hash-bound project metadata/download", async () => {
   const { routes, state, digest } = await firmwareHarness();

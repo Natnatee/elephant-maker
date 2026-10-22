@@ -26,7 +26,7 @@ export type SubmissionDocument = {
   coverId: string | null;
   galleryIds: string[];
   firmwareId: string | null;
-  boardId: "esp32-c3-supermini" | "";
+  boardId: "esp32-c3-supermini" | "esp32-cyd" | "";
   modelIds: string[];
   assets: SubmissionAsset[];
   materials: SubmissionMaterial[];

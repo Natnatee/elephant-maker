@@ -18,8 +18,15 @@ export async function saveSubmission(document: SubmissionDocument, deploy: boole
   return post<SubmissionRecord>("/api/projects", { document: prunedDoc, deploy, discardAssetIds });
 }
 
-export async function uploadSubmissionAsset(projectId: string, file: File, kind: AssetKind): Promise<SubmissionAsset> {
+export async function uploadSubmissionAsset(projectId: string, file: File, kind: AssetKind, firmwareOptions?: import("./firmware-deposit").FirmwareDepositOptions): Promise<SubmissionAsset> {
   const spec = uploadSpec(file.name, kind, file.size);
+  if (kind === "firmware") {
+    const { prepareFirmwareDeposit } = await import("./firmware-deposit");
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    // Legacy build uploads infer chip only; full-flash uploads still require explicit consent.
+    const boardId = firmwareOptions?.boardId ?? (bytes[0] === 0xe9 ? "esp32-c3-supermini" : "esp32-cyd");
+    await prepareFirmwareDeposit(bytes, { ...firmwareOptions, boardId });
+  }
   const prepared = await post<{ id: string; path: string; token: string; mimeType: string }>(`/api/projects/${projectId}/assets`, { action: "prepare", name: spec.name, size: spec.size, kind });
   // Storage's multipart upload uses the Blob MIME, not the contentType option.
   const body = file.slice(0, file.size, spec.mimeType);

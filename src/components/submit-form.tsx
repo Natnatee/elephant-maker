@@ -8,6 +8,7 @@ import { saveSubmission, uploadSubmissionAsset } from "@/lib/submission-client";
 import { PROJECT_TAGS, projectAssetUrl, type AssetKind, type ContactChannel, type SubmissionAsset, type SubmissionDocument, type SubmissionRecord } from "@/lib/submission-types";
 import { parseVideoUrl } from "@/lib/video";
 import { ContactIcon } from "./contact-icon";
+import FirmwareReadback from "./firmware-readback";
 import "./submit-form.css";
 
 const channels: { value: ContactChannel; label: string }[] = [
@@ -26,12 +27,14 @@ export default function SubmitForm({ initial }: { initial: SubmissionRecord }) {
   const [status, setStatus] = useState(initial.status);
   const [dirty, setDirty] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [reading, setReading] = useState(false);
   const [action, setAction] = useState<"save" | "preview" | "deploy" | null>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const lock = useRef(false);
-  const busy = uploading || action !== null;
+  const busy = uploading || reading || action !== null;
+  function readbackBusy(value: boolean) { lock.current = value; setReading(value); }
 
   useEffect(() => {
     if (!dirty && !busy) return;
@@ -52,7 +55,7 @@ export default function SubmitForm({ initial }: { initial: SubmissionRecord }) {
   function asset(id: string | null) { return document.assets.find(item => item.id === id); }
   function url(id: string) { return projectAssetUrl(document.id, id); }
 
-  async function upload(event: ChangeEvent<HTMLInputElement>, kind: AssetKind, target: "gallery" | "firmware" | "models" | "block") {
+  async function upload(event: ChangeEvent<HTMLInputElement>, kind: Exclude<AssetKind, "firmware">, target: "gallery" | "models" | "block") {
     const input = event.currentTarget;
     const files = Array.from(input.files ?? []);
     if (lock.current || !files.length) { input.value = ""; return; }
@@ -63,7 +66,7 @@ export default function SubmitForm({ initial }: { initial: SubmissionRecord }) {
     try {
       for (const file of files) {
         if ((kind === "image" && !/\.(jpe?g|png|webp)$/i.test(file.name)) ||
-          (kind === "firmware" && !/\.bin$/i.test(file.name)) ||
+
           (kind === "model" && !/\.(stl|3mf|zip)$/i.test(file.name)) ||
           (kind === "document" && !/\.pdf$/i.test(file.name))) {
           throw new Error("ชนิดไฟล์ไม่รองรับ");
@@ -72,7 +75,7 @@ export default function SubmitForm({ initial }: { initial: SubmissionRecord }) {
         edit(current => {
           const next = { ...current, assets: [...current.assets.filter(item => item.id !== uploaded.id), uploaded] };
           if (target === "gallery") return { ...next, coverId: current.coverId ?? uploaded.id, galleryIds: [...new Set([...current.galleryIds, uploaded.id])] };
-          if (target === "firmware") return { ...next, firmwareId: uploaded.id, boardId: "esp32-c3-supermini" };
+
           if (target === "models") return { ...next, modelIds: [...new Set([...current.modelIds, uploaded.id])] };
           return { ...next, blocks: [...current.blocks, { id: crypto.randomUUID(), type: kind === "image" ? "image" : "file", assetId: uploaded.id }] };
         });
@@ -121,7 +124,7 @@ export default function SubmitForm({ initial }: { initial: SubmissionRecord }) {
     }
   }
 
-  function filePicker(label: string, kind: AssetKind, target: "gallery" | "firmware" | "models" | "block", multiple = false) {
+  function filePicker(label: string, kind: Exclude<AssetKind, "firmware">, target: "gallery" | "models" | "block", multiple = false) {
     return <label className="sf-upload">{label}<input aria-label={label} type="file" accept={accepts[kind]} multiple={multiple} disabled={busy} onChange={event => void upload(event, kind, target)} /></label>;
   }
   function fileRow(id: string, remove: () => void) {
@@ -159,7 +162,8 @@ export default function SubmitForm({ initial }: { initial: SubmissionRecord }) {
           <label>ชื่อโปรเจกต์<input maxLength={titleMax} aria-describedby="sf-share-count" value={document.title} onChange={event => update("title", event.target.value)} placeholder="คุณกำลังสร้างอะไร?" /></label>
           <label>Highlight <small>บังคับเฉพาะ Deploy · ชื่อ + “ : ” + ไฮไลท์ รวมไม่เกิน 100</small><input maxLength={highlightMax} value={highlight} onChange={event => update("highlight", event.target.value)} placeholder="จุดเด่นของโปรเจกต์ในหนึ่งประโยค" aria-describedby="sf-share-count" /></label><small id="sf-share-count" aria-live="polite">ชื่อและไฮไลท์ {shareLength}/100</small>{shareLength > 100 && <p className="sf-error">ยัง Save ได้โดยไม่ตัดข้อความ แต่ต้องย่อชื่อและไฮไลท์ก่อน Deploy</p>}
           <fieldset className="sf-tags"><legend>แท็ก <small>เลือกได้หลายแท็ก · อย่างน้อย 1 แท็กก่อน Deploy</small></legend>{[...new Set([...PROJECT_TAGS, ...document.tags])].map(tag => <label key={tag}><input type="checkbox" checked={document.tags.includes(tag)} onChange={() => update("tags", document.tags.includes(tag) ? document.tags.filter(value => value !== tag) : [...document.tags, tag])} />{tag}</label>)}</fieldset>
-          <div className="sf-asset-group"><h3>ไฟล์ MCU <small>ไม่บังคับ</small></h3><p className="sf-hint">ESP32-C3 SuperMini · รองรับเฉพาะ merged .bin</p>{document.firmwareId && fileRow(document.firmwareId, () => edit(current => ({ ...current, firmwareId: null, boardId: "" })))}{filePicker(document.firmwareId ? "เปลี่ยนไฟล์ .bin" : "＋ เพิ่มไฟล์ .bin", "firmware", "firmware")}<p className="sf-hint">อย่าใส่รหัสผ่านส่วนตัวในไฟล์</p></div>
+          {document.firmwareId && fileRow(document.firmwareId, () => edit(current => ({ ...current, firmwareId: null, boardId: "" })))}
+          <FirmwareReadback disabled={busy} projectId={document.id} initialBoardId={document.boardId} onBusyChange={readbackBusy} onAttached={(uploaded, boardId) => edit(current => ({ ...current, assets: [...current.assets.filter(item => item.id !== uploaded.id), uploaded], firmwareId: uploaded.id, boardId }))} />
           <div className="sf-asset-group"><h3>ไฟล์ 3D <small>ไม่บังคับ</small></h3><p className="sf-hint">.stl / .3mf / .zip</p>{document.modelIds.map(id => fileRow(id, () => update("modelIds", document.modelIds.filter(value => value !== id))))}{filePicker("＋ เพิ่มไฟล์ 3D", "model", "models", true)}</div>
         </div></div>
       </section>
