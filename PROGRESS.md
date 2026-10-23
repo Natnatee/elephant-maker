@@ -1,109 +1,90 @@
 # ความคืบหน้า Elephant Maker
 
-อัปเดต: 2026-10-14
+อัปเดต: 2026-10-24
 
 เว็บจริง: https://elephant-maker.vercel.app/
 
-เอกสารนี้บันทึกสถานะโค้ดใน workspace ไม่ได้ยืนยันว่าการแก้ล่าสุด deploy ขึ้น Vercel แล้ว และไม่ได้ commit Git ให้ผู้ใช้
+สำรวจโค้ดใน workspace ที่ commit `cd3c14b` (main; ตอนเริ่มงานตรง origin/main และไม่มี local changes) ไม่ได้ยืนยัน deployment ปัจจุบันหรือทดสอบ cloud/hardware จริงในรอบนี้ ไม่มีการ commit/deploy/แก้ฐานข้อมูล
 
-## สิ่งที่ทำแล้ว
+## ภาพรวมที่ทำแล้ว
 
-### หน้าเว็บและข้อมูลตัวอย่าง
+- Next.js 16.4.3 / React 19.3.1 / TypeScript / pnpm / Supabase Auth, PostgreSQL และ private Storage
+- Gallery และหน้ารายละเอียดอ่าน Supabase จริง ใช้ UUID; ฐานข้อมูลว่างแสดง empty state ไม่เติม mock projects ไม่มี localStorage draft เดิม
+- ค้นหาและเลือกหลายแท็กแบบ OR; ฟอร์มมีชื่อ/Highlight, ภาพ, firmware, โมเดล, Summary, Materials, Content และ Contact
+- ชื่อ + ตัวคั่น + Highlight มีงบรวม 100 ตัวอักษรสำหรับ Deploy; รองรับ Markdown, ภาพ, PDF, YouTube/Google Drive และไฟล์ STL/3MF/ZIP
+- Auth มี Name/Email/Password และ Google พร้อม callback/confirm/recovery, account, public profile `/u/UUID` และ session refresh; ไม่ใช่หน้า Google/Facebook อย่างเอกสารเก่า
+- มี like/bookmark/share/views ของผลงาน, ความคิดเห็น/ตอบกลับ/like และ `/feedback`; ตรวจสิทธิ์ผ่าน API/RPC/RLS ไม่ใช่ localStorage flags ไม่มี realtime/polling
+- Views dedup ด้วย visitor cookie ต่อผลงานในช่วง 24 ชั่วโมง ไม่ใช่จำนวนคนจริงหรือระบบกัน bot
 
-- หน้าแรกเป็น card-first ไม่มี hero มี sidebar ซ้ายบนคอม และเมนูมือถือ
-- ตัวอักษรการ์ดอ่านง่าย ลดรายละเอียดรก ซ่อน filters หลังปุ่ม
-- ธีมฟ้า–ขาวผ่าน CSS variables ใน `src/app/globals.css`
-- หน้าเข้าสู่ระบบจริงเหลือ Google/Facebook ไม่มีปุ่ม TikTok ซ่อน Next.js dev indicator และใช้ไอคอนช้างเป็นไอคอนเว็บ
-- เพิ่ม mock project **เทสesp32c3**: `/projects/test-esp32c3` การ์ดหน้าแรกใช้รูปที่ผู้ใช้ให้มา `public/board/esp32c3Supermini.webp`
-- mock DB มี 7 published projects และ 1 draft; ไม่ได้นำ mock projects ขึ้น Supabase
-- รูปเดียวกันใช้ในการเลือก ESP32-C3 SuperMini สำหรับแฟลช ระบุตำแหน่งปุ่มอาจต่างตามล็อต ให้ดูสกรีน BOOT / RST บนบอร์ดจริง
+## ฝากโปรเจกต์ / Upload / Deploy
 
-### แฟลช ESP32-C3
+- ปุ่มท้ายฟอร์มมี **Preview / Deploy** ไม่มี Save หรือ auto-save
+- ภาพ/โมเดล/PDF และ firmware ที่เตรียมแล้วอยู่ใน browser memory จนกด Deploy ไม่ upload หรือสร้าง draft ตอนเลือกไฟล์
+- Preview ใช้ renderer เดียวกับหน้ารายละเอียด ไม่บันทึกหรือเปลี่ยนงาน live; สื่อภายนอก/ไฟล์เดิมอาจมีการอ่านผ่านเครือข่าย
+- Deploy ตรวจเอกสาร ล็อกฟอร์ม สร้าง skeleton draft เมื่อต้องเริ่ม upload ส่ง bytes ตรง private Storage ด้วย signed upload URL แล้ว trusted Edge finalizer ตรวจไฟล์ ก่อน save RPC บันทึก snapshot/วัสดุ/แท็กแบบ atomic
+- Retry ใช้ไฟล์ที่ finalize แล้วซ้ำ ไม่ reupload ไฟล์เดิม; มี durable cleanup queue และ tombstones แต่ยังไม่กวาด orphan/unregistered uploads อัตโนมัติ
+- ปิด/รีโหลดหน้าจะเสียการแก้ไขและไฟล์ที่ยังไม่ Deploy มี beforeunload warning แต่ไม่มีระบบสำรอง
+- ภาพสูงสุด 8 MiB; firmware 4 MiB; โมเดล/PDF 50 MiB ต่อไฟล์ มี validation ฝั่ง client/server/Edge
 
-- `/test-flash` เป็นพื้นที่ทดลองแยก และหน้า **เทสesp32c3** มีปุ่ม **แฟลช ESP32-C3** เปิด native dialog modal
-- Modal ใช้เครื่องมือแฟลชตัวเดียวกับ `/test-flash` ไม่คัดลอก logic ไม่ขอสิทธิ์พอร์ตหรือเริ่มเขียนเองเมื่อเปิด
-- โฟลว: เลือกบอร์ดจากรูป → เตรียม firmware → เข้า BOOT → เลือกพอร์ตและตรวจ → ยืนยันล้าง Flash → ติดตั้ง/ตรวจ MD5 → กด RESET โดยไม่กด BOOT
-- เข้า BOOT สำหรับ SuperMini: เสียบ USB สายข้อมูลและปิด Serial Monitor → กด BOOT ค้าง → กดแล้วปล่อย RESET → ปล่อย BOOT → กดปุ่มเว็บเพื่อเลือกพอร์ต
-- อ่านชิปจริง, revision, ขนาด Flash และสถานะ security ก่อนเปิดให้ติดตั้ง; ไม่แฟลชโปรแกรมทดสอบทับเพื่อระบุรุ่น
-- ตัวช่วยทำงานใน RAM ชั่วคราวและปรับ RTC watchdog แบบ volatile เพื่อรองรับ C3 native USB ไม่แก้ eFuse
-- ใช้ `esptool-js` 0.7.0, `spark-md5` และ Web Serial ผ่าน Chrome/Edge บนคอม
-- รับ merged binary ที่ offset 0 มี bootloader, partition table ที่ 0x8000 และ factory หรือ ota_0 app; ไม่รับ app-only, encrypted partitions, populated otadata หรือ alternate app images
-- ตรวจโครงสร้าง, XOR checksum และ SHA-256/partition MD5 เมื่อมี ก่อนเขียน; ตรวจ MD5 จาก Flash หลังเขียน
-- การติดตั้งทดลองใช้ **eraseAll: true** ล้าง Flash ทั้งหมด ต้องยืนยันก่อน รวมโปรแกรมเดิมและข้อมูล NVS/Wi-Fi ไม่แก้ eFuse
-- ไม่รองรับบอร์ดที่เปิด Secure Boot / Secure Download หรือมีค่า flash encryption counter ที่หน้านี้ปฏิเสธ ไม่มีทางเลือกฝืนการป้องกัน
-- Modal กันปุ่มปิดและ Escape ตลอดงาน async จน cleanup เสร็จ; idle ปิดได้และคืน focus ไปปุ่มเปิด
-- แยกคำแนะนำเมื่อไฟล์ผิด, เปิดพอร์ตไม่ได้, เข้า download mode ไม่สำเร็จ และเขียนล้มเหลว โดยกรณีเขียนล้มเหลวถือว่าอาจเขียนไปแล้วบางส่วน
+## Firmware: C3 SuperMini และ CYD
 
-### ชุด binary จริงจาก ESP32_C3_CHECK
+- โปรไฟล์ `esp32-c3-supermini` (ESP32-C3) และ `esp32-cyd` (ESP32) ขนาด Flash 4 MB ผู้ใช้เลือกบอร์ดจริงเอง; chip/USB ID ยืนยัน PCB หรือ pinout ไม่ได้
+- USB readback อ่านเต็ม Flash จาก address 0 ทีละ 64 KiB ตรวจความยาวและ MD5 ทั้งช่วง ใช้ RAM stub ไม่เขียน/ลบ Flash
+- ลอง baud 921600 → 460800 → 115200; เมื่อพลาด reconnect และอ่านใหม่ตั้งแต่ศูนย์ ไม่รวมข้อมูลจากคนละ attempt
+- UI มี progress/เวลาที่ใช้/ETA และ diagnostics เฉพาะขั้นตอน/baud/address/bytes/error ไม่มี firmware bytes และไม่ส่ง diagnostics อัตโนมัติ
+- USB อ่านแล้วเตรียมไฟล์ในเครื่อง; BIN เลือกแล้วต้องกดเตรียม; ทั้งสองทางรอ **Deploy** จึง upload ไม่มี auto-upload หลังอ่าน
+- Full 4MB backup ผ่าน local OTA export แบบ fail-closed: เลือก app ตาม standard OTA metadata, คง offsets/partition layout, ตัด NVS/filesystem/alternate app ออกจาก package และเก็บ OTA metadata ที่จำเป็น ไม่ย้าย application
+- ตรวจ image chip/revision, segment/boundary, XOR, optional SHA-256 และ partition MD5; ไม่ยืนยัน provenance, secure-boot signature หรือความปลอดภัยจาก secrets
+- Export ไม่ใช่ sanitization: app/bootloader ยังอาจฝัง credentials และการตัด NVS/filesystem อาจทำให้แอปทำงานไม่ครบ
+- ติดตั้งแบบ sparse provisioning ด้วย `eraseAll: false` เขียน bootloader/table/app/OTA ที่จำเป็น ตรวจ MD5 แต่ไม่ restore backup ทั้งชิป ไม่แก้ eFuse
+- ตรวจ security แยก C3 กับ classic ESP32; ไม่ใช้ C3 register บน ESP32 หลังสำเร็จส่ง hard reset; แจ้งให้รีเซ็ตเองเมื่อส่งไม่ได้ มี Finish หลังสำเร็จเท่านั้น ไม่ยืนยันว่าแอปบูตหรือจอทำงานแล้ว
+- `/test-flash` ยังเป็น local/private debug utility; `.local-firmware/` ห้าม commit/deploy/upload และ API ชุด C3 local ปฏิเสธ production
 
-- โปรเจกต์ต้นทาง: `C:\MCU\ESP32\ESP32_C3_CHECK`
-- พบ build artifacts แล้ว: bootloader.bin, partitions.bin, firmware.bin และ firmware.elf ใน `.pio/build/esp32c3/`
-- อ่าน metadata ของ PlatformIO และ partition table ไม่เดา offset: bootloader `0x0`, partitions `0x8000`, ota_0 app `0x10000`
-- เตรียม merged binary จริงขนาด 1,002,528 bytes สำหรับ Flash 4 MB พร้อม manifest/hash และตรวจ integrity ผ่าน
-- ชุดอยู่ใน `.local-firmware/esp32-c3-check/` **ไม่ใช่ public/** มี `.gitignore`, `.vercelignore` และ `outputFileTracingExcludes` กันออกจาก Git/การ deploy; ตรวจ production trace แล้วไม่รวมไฟล์ส่วนตัว
-- API `/api/test-flash/esp32-c3-check` ให้ไฟล์เฉพาะ development + loopback + header/same-origin checks; production/Vercel ปฏิเสธ ตรวจ SHA-256 ใหม่ทุก request และไม่ cache
-- โปรแกรมต้นทางใช้ข้อมูล Wi-Fi จาก secrets.h ซึ่งอาจฝังใน binary จึงไม่เผยแพร่ชุดนี้ขึ้นเว็บสาธารณะ ไม่อ่านหรือบันทึกค่า secrets ในเอกสาร
-- **ผู้ใช้รายงานว่าแฟลชและใช้งานได้ และถือว่ารอบทดลองผ่านแล้ว** Agent ไม่ได้เรียกแฟลชบอร์ดจากเทอร์มินอลเอง และไม่รับรองการทำงาน 100% ทุกบอร์ด
+### หลักฐานก่อนหน้า (ไม่ได้ทดสอบซ้ำในรอบนี้)
 
-### ระยะห่าง UI ล่าสุด
+- ผู้ใช้เคยรายงานว่าแฟลชชุด C3 local ใช้งานได้ ไม่ใช่การรับรองทุกบอร์ด
+- `FIRMWARE-CONTRACT.md` บันทึก 2026-10-23: สำรวจ CYD backup 4,194,304 bytes และ export local 1,252,528 bytes โดยไม่เปลี่ยนต้นฉบับ/ไม่ upload; ยังไม่มี hardware throughput measurement
+- ตาม contract: migration `cyd_firmware_profile` applied และ Edge `finalize-project-asset` deployed version 4 พร้อม unauthenticated POST → 401; รอบนี้ไม่ได้เรียก remote ตรวจซ้ำ
+- ใน repository มี 15 migration files รวม engagement/feedback/comments/multi-tags/share-title/CYD; จำนวนไฟล์ไม่ใช่หลักฐานว่า remote applied ครบหรือ schema ปัจจุบันมีจำนวนตารางตาม README เก่า
 
-- Panel ในหน้าแฟลช/modal มี padding 16px บนมือถือ / 24px บนคอม
-- ปุ่มแฟลชกับดูขั้นตอน และกลุ่มปุ่มเชื่อมต่อ มี flex-wrap/gap 12px
-- ส่วนขั้นสูงและรายละเอียดแก้ปัญหามี padding และช่องว่างใต้ summary
-- ไม่เพิ่ม padding ให้ `.panel` ทั้งเว็บ และไม่แก้ logic แฟลชในงาน spacing
-- เพิ่ม browser assertions วัด padding/gap จริง รวมมือถือและการไม่ overflow
+## Validation รอบนี้ (2026-10-24)
 
-## Backend / Auth ที่มีอยู่
+- `pnpm test`: **240/240 ผ่าน**
+- `pnpm typecheck`: ผ่าน
+- `pnpm lint`: ผ่าน
+- `pnpm build`: รอบแรก compile ผ่าน แต่เก็บ page data ไม่ผ่านเพราะไม่มี public production URL ที่ใช้ได้
+- `NEXT_PUBLIC_SITE_URL=https://elephant-maker.vercel.app pnpm build`: **ผ่าน** โดยกำหนด env เฉพาะ process ไม่แก้ `.env.local`
+- เครื่องใช้ Node.js **20.19.5**; Supabase SDK เตือน deprecation ควรอัปเกรดเป็น **Node 22+**
+- รอบนี้ไม่ได้รัน browser/PGlite/cloud E2E, ไม่ login/upload จริง, ไม่เปิด serial port และไม่อ่าน/แฟลช/ลบฮาร์ดแวร์ ไม่อ่าน firmware หรือ secrets
 
-- Supabase project: `cjrzxvpdayjxopwjbjer` มี schema, RLS และ private project-assets bucket แล้ว
-- มี Google/Facebook OAuth flow, PKCE callback, session refresh, account และ signout พร้อม Origin check
-- การมีโค้ด OAuth ไม่ได้ยืนยันว่า provider credentials และ URL settings บน Dashboard ตั้งครบแล้ว ต้องตรวจการล็อกอินจริงอีกครั้ง
-- หน้าโปรเจกต์ยังอ่าน mock JSON; submit ยังบันทึกร่าง/metadata ใน localStorage ไม่อัปโหลดไฟล์หรือสร้างผลงานจริงใน Supabase
-- คู่มือ Dashboard อยู่ใน `supabase/SETUP.md`; มีบันทึก production URL แล้ว แต่ไม่ได้แก้ Dashboard โดย MCP อัตโนมัติ
+## Security upgrade (2026-10-24)
 
-## Validation ล่าสุด
-
-- `pnpm test`: **108/108 ผ่าน**
-- `pnpm typecheck`, `pnpm lint`, `pnpm build`: ผ่าน
-- Browser smoke ของ gallery, guides, forms, auth และ mobile: ผ่าน
-- Browser test `/test-flash` กับชุดจริงในเครื่อง: ผ่าน (mock port picker ไม่แตะฮาร์ดแวร์)
-- Browser test project modal: ผ่าน ครอบคลุมภาพ/การ์ด, focus/Escape, busy close protection, synthetic firmware/API, cancelled picker, responsive spacing และ mobile scrolling
-- Production test: API ไม่เผยชุดส่วนตัว และ trace ไม่มี `.local-firmware`
-- `git diff --check`: ผ่าน มีเพียงคำเตือน LF/CRLF
-- Build มีคำเตือน Supabase SDK เรื่อง Node 20; แนะนำ Node 22+
+- อัปเกรด Next.js และ eslint-config-next จาก 16.4.0 → **16.4.3 stable** พร้อม React/react-dom 19.3.0 → **19.3.1**; เปลี่ยน `package.json` และ `pnpm-lock.yaml` ไม่เปลี่ยน application logic
+- Advisory ของ Next 16.4.0 พบ critical 2 / high 1; หลังอัปเกรด `pnpm audit --prod` รายงาน **No known vulnerabilities found** (ไม่ใช่การรับรองว่าปลอดช่องโหว่ทุกชนิด)
+- ตรวจซ้ำหลังอัปเกรด: tests **240/240**, typecheck, lint และ build ด้วย production URL เฉพาะ process ผ่านทั้งหมด
+- CLI `next upgrade --agent=security` หมดเวลาขณะโหลด tooling; ใช้วิธีติดตั้ง stable packages โดยตรงตามคู่มือใน Next.js แทน ไม่ติดตั้ง canary เป็น dependency ของแอป
+- pnpm เตือนลบโฟลเดอร์ SWC 16.4.0 เก่าไม่ได้ แต่ installed Next 16.4.3 และ production build ผ่าน; หาก dev server เดิมยังเปิดอยู่ให้ปิดแล้วเปิดใหม่เพื่อโหลดเวอร์ชันใหม่ ไม่บังคับปิด process ของผู้ใช้
+- ยังไม่ commit/deploy และไม่ได้รัน browser/cloud/hardware E2E
 
 ## งานถัดไป / ข้อจำกัด
 
-1. เตรียม firmware ที่ไม่ฝัง credentials และสิทธิ์แจกชัดเจน ก่อนเปิดชุดติดตั้งให้คนทั่วไปบน Vercel
-2. ทำรายการ firmware releases จริง, upload/download ที่ปลอดภัย และ manifest/hash จาก backend; ปัจจุบันมีเพียงหนึ่งชุดทดสอบ local
-3. เพิ่ม profile รูป/คู่มือเฉพาะรุ่นบอร์ดหลังทดสอบจริง; ตรวจชิปตรงไม่ได้แปลว่าทราบยี่ห้อบอร์ดหรือผัง GPIO
-4. ระบบ **อ่าน/สำรองจากบอร์ด** ยังไม่ได้ทำ เป็นงานแยกจากแฟลช
-5. ตรวจ OAuth providers / production URL settings และ login round-trip จริง
-6. เชื่อม submit/project data เข้ากับ Supabase แทน mock/localStorage
-7. การ deploy การแก้ล่าสุดและการ commit ยังเป็นงานที่ต้องสั่งแยก
+1. ทดสอบ authenticated cloud E2E: สมัคร/ยืนยันอีเมล/Google/recovery → Deploy ไฟล์จริง → อ่าน/ดาวน์โหลด/แก้ไข/cleanup โดยขออนุญาตก่อนสร้างข้อมูลทดสอบ remote
+2. ทดสอบ readback/MD5/baud fallback และติดตั้ง C3/CYD บนฮาร์ดแวร์จริงที่ได้รับอนุญาต รวมการบูต/จอ/assets หลัง export; synthetic tests ไม่ยืนยันฮาร์ดแวร์
+3. เตรียม firmware ที่ไม่มี credentials และมีสิทธิ์เผยแพร่ชัดเจน ก่อนแจกต่อสาธารณะ
+4. ตั้ง production URL ให้ build environment และอัปเกรด Node 22+; ตรวจ deployment ล่าสุดแยกจากสถานะโค้ด
+5. ตรวจ remote migrations/Edge/Auth settings/security advisors อีกครั้งเมื่อทำ rollout; สถานะ remote ในเอกสารเดิมเป็นหลักฐานตามวันที่ ไม่ใช่ผลตรวจสด
+6. พิจารณา orphan upload cleanup และ spam/rate limiting; feedback/comments ยังไม่มี dedicated moderation/realtime
 
 ## คำสั่งทำงานต่อ
 
-หลัง build firmware ใหม่ ให้สร้าง metadata ในโปรเจกต์ MCU:
-
 ```bash
-pio project metadata --json-output-path .pio/build/esp32c3/project-metadata.json
+pnpm dev
+pnpm test
+pnpm typecheck
+pnpm lint
+NEXT_PUBLIC_SITE_URL=https://elephant-maker.vercel.app pnpm build
 ```
 
-ใน elephant-maker:
+ดูรายละเอียด workflow ที่ `README.md`, firmware safety/OTA ที่ `FIRMWARE-CONTRACT.md` และฐานข้อมูลที่ `supabase/README.md`, `supabase/SETUP.md`, `supabase/ENGAGEMENT.md`, `supabase/COMMENTS.md`, `supabase/FEEDBACK.md`
 
-```bash
-pnpm prepare:test-flash "C:\MCU\ESP32\ESP32_C3_CHECK\.pio\build\esp32c3"
-pnpm dev --hostname 127.0.0.1
-```
-
-เปิด http://localhost:3000/projects/test-esp32c3 หรือ http://localhost:3000/test-flash
-
-ทดสอบ UI ขณะ dev server ทำงาน (ไม่แฟลชฮาร์ดแวร์):
-
-```bash
-pnpm --package=playwright --shell-mode dlx "node tests/browser-project-flash.mjs"
-pnpm --package=playwright --shell-mode dlx "node tests/browser-test-flash.mjs --local-package"
-```
-
-อย่า upload/flash ผ่าน terminal โดยไม่ขออนุญาตผู้ใช้ อย่า commit หรือเผยแพร่ `.local-firmware` และ secrets
+อย่า upload/flash ฮาร์ดแวร์หรือเผยแพร่ `.local-firmware`/secrets โดยไม่ได้รับอนุญาต การ commit และ deploy ต้องสั่งแยก

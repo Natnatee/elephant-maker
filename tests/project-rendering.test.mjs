@@ -94,13 +94,19 @@ test("video rendering allowlists embeds, preserves order and hides captions", ()
   assert.ok(html.indexOf("Before video") < html.indexOf("<iframe"));
   assert.match(html, /youtube-nocookie\.com\/embed\/dQw4w9WgXcQ/);
   assert.match(html, /sandbox="allow-scripts allow-same-origin allow-presentation"/);
-  assert.match(html, /referrerPolicy="no-referrer"/);
+  assert.equal((html.match(/referrerPolicy="strict-origin-when-cross-origin"/g) || []).length, 2);
   assert.match(html, /allow="encrypted-media; fullscreen; picture-in-picture"/);
   assert.match(html, /allowFullScreen=""/);
   assert.ok(!html.includes("<a "), "video figures have no source links or overlays");
   assert.ok(!html.includes("ทุกคนที่มีลิงก์"));
   assert.ok(!html.includes("<figcaption"));
   assert.ok(!html.includes("javascript:"));
+});
+test("video editor sends origin referrer required by YouTube without exposing the page path", () => {
+  const source = readFileSync(new URL("../src/components/submit-form.tsx", import.meta.url), "utf8");
+  const iframes = source.match(/<iframe\b[^>]*>/g) || [];
+  assert.ok(iframes.length > 0);
+  for (const iframe of iframes) assert.match(iframe, /referrerPolicy="strict-origin-when-cross-origin"/);
 });
 test("OG generates only a centered cover or neutral PNG and never requests draft content", async () => {
   let requestedPreview;

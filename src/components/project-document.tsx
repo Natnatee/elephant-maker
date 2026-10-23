@@ -10,7 +10,7 @@ export function ProjectDocument({ projectId, document, resolveAsset }: { project
       if (!video) return <p key={block.id} className="muted">ไม่สามารถแสดงวิดีโอ: รองรับเฉพาะ YouTube และ Google Drive</p>;
       const provider = video.provider === "drive" ? "Google Drive" : "YouTube";
       return <figure key={block.id} className="project-video">
-        <iframe src={video.embedUrl} title={`วิดีโอ ${provider}`} loading="lazy" referrerPolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-presentation" allow="encrypted-media; fullscreen; picture-in-picture" allowFullScreen />
+        <iframe src={video.embedUrl} title={`วิดีโอ ${provider}`} loading="lazy" referrerPolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-presentation" allow="encrypted-media; fullscreen; picture-in-picture" allowFullScreen />
 
       </figure>;
     }

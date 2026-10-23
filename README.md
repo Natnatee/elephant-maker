@@ -40,11 +40,11 @@ NEXT_PUBLIC_SITE_URL=http://localhost:3000
 
 ใน `/submit` มีปุ่ม **อ่านเฟิร์มแวร์** / **เตรียมเฟิร์มแวร์** ใช้ Chrome/Edge บนคอมผ่าน HTTPS หรือ localhost ปิด Serial Monitor ก่อน และอ่านคำเตือนข้อมูลลับก่อนเลือกพอร์ต ไม่มี checkbox ยินยอมเพิ่ม หากต่อไม่ได้ให้กด BOOT ค้างแล้วกด RESET
 
-- ใช้ `esptool-js` อ่านชนิดชิปและขนาด flash จริง รองรับ ESP32/ESP32-C3 ขนาด 1–16 MB ไม่เดาขนาดจากชื่อบอร์ดหรือ USB ID
+- ใช้ `esptool-js` อ่านชนิดชิปและขนาด flash จริง รองรับโปรไฟล์ ESP32-C3 SuperMini / ESP32 CYD ขนาด **4 MB** ไม่เดาขนาดจากชื่อบอร์ดหรือ USB ID
 - โหลด stub เข้า RAM แล้วอ่าน flash ทั้งหมดจาก address 0 ตรวจจำนวน bytes และ MD5 กับอุปกรณ์ก่อนเปิดให้ดาวน์โหลด ไม่มีคำสั่งเขียนหรือลบ flash
-- backup อยู่ใน browser จนดาวน์โหลด ไม่ส่งเซิร์ฟเวอร์อัตโนมัติ อาจมี Wi-Fi password/token/NVS และข้อมูลส่วนตัว การอ่านอาจใช้หลายนาที ห้ามถอดสายระหว่างทำงาน กด RESET หลังเสร็จเพื่อกลับเข้าโปรแกรมเดิม
+- อ่านเต็ม Flash แล้วเตรียม publish export ใน browser อัตโนมัติ ไม่ upload จนกด **Deploy** ไม่มีปุ่มดาวน์โหลด raw backup แยกในฟอร์มปัจจุบัน ไฟล์ยังอาจฝัง Wi-Fi password/token และข้อมูลส่วนตัว การอ่านอาจใช้หลายนาที ห้ามถอดสายระหว่างทำงาน อาจต้องกด RESET หลังอ่านเพื่อกลับเข้าโปรแกรมเดิม
 - ตรวจได้เฉพาะชิป ไม่ยืนยันรุ่น PCB เช่น CYD และไม่ยืนยันว่า backup เหมาะแก่การเผยแพร่หรือ clone ไปอีกเครื่อง
-- ระบบอัปโหลด/ติดตั้งยังรองรับเฉพาะ merged ESP32-C3 SuperMini ตาม validator เดิม **ไม่รับ backup ESP32/CYD เป็น C3** การรองรับการเผยแพร่ CYD ต้องเพิ่ม board/partition contract และ validation แยกก่อน
+- อัปโหลด/ติดตั้งรองรับ merged binary ของ C3 SuperMini และ CYD 4MB ตามโปรไฟล์ที่เลือก; full backup ผ่าน OTA export แบบ fail-closed คง layout/offsets และไม่คัดลอก NVS/filesystem การ export ไม่รับรองว่าปลอด secrets หรือทำงานเหมือนต้นฉบับ ดู `FIRMWARE-CONTRACT.md`
 - ไฟล์ทดสอบอุปกรณ์จริงเก็บเฉพาะ `.local-firmware/` ซึ่งถูก gitignore และห้าม deploy
 
 ### หลังติดตั้งผ่าน Web Serial
@@ -83,11 +83,11 @@ NEXT_PUBLIC_SITE_URL=http://localhost:3000
 | MCU `.bin` | 4 MiB (4,194,304 bytes) |
 | โมเดล STL/3MF หรือ PDF | 50 MiB (52,428,800 bytes) |
 
-MCU รองรับเฉพาะ **ESP32-C3 SuperMini** และ merged `.bin` ที่ผ่าน validation ฝั่ง backend และ runtime ก่อนแฟลช ไม่ compile `.ino` และไม่รองรับบอร์ดอื่น การมีนามสกุล `.bin` ไม่ได้ยืนยันความเข้ากันได้
+MCU รองรับ **ESP32-C3 SuperMini / ESP32 CYD ขนาด 4MB** และ merged `.bin` ที่ผ่าน validation ฝั่ง backend และ runtime ก่อนแฟลช ไม่ compile `.ino` การมีนามสกุล `.bin` หรือ chip ตรงไม่ได้ยืนยันรุ่น PCB หรือความเข้ากันได้ของอุปกรณ์ต่อพ่วง
 
 Server mint path แบบ immutable `ownerUUID/projectUUID/fileUUID.ext` ไม่ upsert ทับไฟล์เดิม Authenticated อัปโหลด Storage แบบ INSERT สำหรับ UUID ใหม่เท่านั้น ไม่มี UPDATE/DELETE และไม่มีสิทธิ์ INSERT/UPDATE/DELETE metadata ใน `files`
 
-Trusted Edge Function `finalize-project-asset` **ACTIVE deployed version 2** ตรวจ actual Storage info (size/MIME), bytes, image magic และ firmware SHA-256/chip/size ก่อนเรียก service-only `register_project_asset` RPC ลงทะเบียนแบบ atomic จำกัด 100 ไฟล์ต่อโปรเจกต์ Metadata ที่ลงทะเบียนแล้ว immutable ก่อนส่ง firmware ไป Flash ฝั่ง server ตรวจ MCU ขนาดไม่เกิน 4 MiB และ ESP32-C3 ซ้ำ แล้ว runtime ตรวจอีกครั้ง
+Trusted Edge Function `finalize-project-asset` **ตามบันทึก rollout 2026-10-23 deployed version 4 (ไม่ได้ตรวจ remote ซ้ำในรอบสำรวจ 2026-10-24)** ตรวจ actual Storage info (size/MIME), bytes, image magic และ firmware SHA-256/chip/size ก่อนเรียก service-only `register_project_asset` RPC ลงทะเบียนแบบ atomic จำกัด 100 ไฟล์ต่อโปรเจกต์ Metadata ที่ลงทะเบียนแล้ว immutable ก่อนส่ง firmware ไป Flash ฝั่ง server ตรวจ MCU ขนาดไม่เกิน 4 MiB และ chip/profile C3 หรือ ESP32 ซ้ำ แล้ว runtime ตรวจอีกครั้ง
 
 Function ใช้ `verify_jwt: false` แต่ไม่ได้เปิด anonymous: ตรวจ strict Bearer token ด้วย `auth.getUser()` และตรวจเจ้าของเอง ใช้ built-in `SUPABASE_SERVICE_ROLE_KEY` เฉพาะใน Edge ไม่ต้องตั้ง secret เพิ่ม ลิงก์อ่านไฟล์ signed อายุ **300 วินาที**; public authorization ต้องตรง published snapshot ทั้ง id/path/size/MIME/hash ไม่ใช่ทุกไฟล์ใต้ project path
 

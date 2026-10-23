@@ -1,5 +1,9 @@
 # Firmware backend / UI integration contract
 
+## Current UI lifecycle (verified from source 2026-10-24)
+
+The current submit UI supersedes the immediate-upload flow described in the historical sections below. USB reads/verifies and prepares the file locally; BIN selection stages a file and the prepare button validates/exports locally. `onAttached(file, boardId, options)` stages a browser `File`, not a returned uploaded `SubmissionAsset`. Only **Deploy** invokes the upload/finalizer/save flow. Preview does not upload or save. There is no Save button, background upload, or raw-backup download action in the current form. Full readback currently requires 4MB, not 1–16MB. Closing/reloading loses un-deployed files. The lower-level upload/consent and validation contracts remain applicable when Deploy uploads.
+
 ## Supported board profiles
 
 `src/lib/flash-boards.ts` exports `FLASH_BOARDS`, `SUPERMINI_BOARD`, `CYD_BOARD`,
@@ -17,7 +21,7 @@ Application offsets come from the partition table, not a fixed 0x10000 assumptio
 Classic ESP32 files are address-zero merged binaries with FF before 0x1000;
 bootloader-only, app-only and binaries based at 0x1000 rather than zero are rejected.
 
-## USB read -> deposit -> document
+## USB read -> deposit -> document (historical immediate-upload integration)
 
 1. `readFirmwareBackup(loader, md5, progress)` reads only supported chips and
    detected 4MB flash in 64KiB chunks, checks each exact read length and full-range device MD5. Browser uses the esptool RAM stub at 921600, then 460800, then 115200 baud; failed attempts reconnect/reset and restart from offset zero, never combine partial attempts. It returns
@@ -63,7 +67,7 @@ upload, not a claim that the file was sanitized.
   the backup. Existing target non-written sectors remain unchanged, but changing
   the partition table can change how they are interpreted. Firmware needing source
   device NVS/filesystem assets may not operate identically on another board.
-- The minimal UI automatically exports full backups before Storage upload, with
+- The previous minimal UI automatically exported full backups before Storage upload, with
   no separate read/convert/attach/download actions. Existing lower-level upload
   helpers retain the explicit consent parameter and rejection tests. Ambiguous
   OTA selection still fails closed; no guessing or relaxed validation.
