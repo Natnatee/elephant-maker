@@ -2,9 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { getFlashBoardForChip, SUPERMINI_BOARD } from "@/lib/flash-boards";
+import { getFlashBoardForChip } from "@/lib/flash-boards";
 import { loadProjectFlashPackage, type ProjectFlashPackage } from "@/lib/project-flash-package";
 import { checkFlashCompatibility, inspectFlashDevice, installFlashPackage, type FlashDevice } from "@/lib/test-flash-device";
+
+import { explainInstallFailure, safeFlashError, type FlashDiagnostic } from "@/lib/flash-diagnostics";
 
 export type TestFlashProps = {
   embedded?: boolean;
@@ -12,6 +14,7 @@ export type TestFlashProps = {
   projectId?: string;
   preview?: boolean;
   onBusyChange?: (busy: boolean) => void;
+  onClose?: () => void;
 };
 
 type Phase = "loading" | "ready" | "connecting" | "countdown" | "writing" | "success" | "error";
@@ -33,12 +36,13 @@ function delay(signal: AbortSignal) {
   });
 }
 
-export default function TestFlash({ onBusyChange, projectId, preview }: TestFlashProps = {}) {
+export default function TestFlash({ onBusyChange, onClose, projectId, preview }: TestFlashProps = {}) {
   const [phase, setPhase] = useState<Phase>("loading");
   const [message, setMessage] = useState("กำลังโหลดและตรวจเฟิร์มแวร์…");
   const [progress, setProgress] = useState(0);
   const [hasFirmware, setHasFirmware] = useState(false);
-    const [board, setBoard] = useState<NonNullable<ReturnType<typeof getFlashBoardForChip>>>(SUPERMINI_BOARD);
+  const [board, setBoard] = useState<ReturnType<typeof getFlashBoardForChip>>();
+  const [diagnostics, setDiagnostics] = useState<string>("");
   const firmware = useRef<ProjectFlashPackage | null>(null);
   const ports = useRef<SerialPort[]>([]);
   const busy = useRef(false);
@@ -55,6 +59,8 @@ export default function TestFlash({ onBusyChange, projectId, preview }: TestFlas
     queueMicrotask(() => {
       if (prefetch.signal.aborted) return;
       setHasFirmware(false);
+            setBoard(undefined);
+            setDiagnostics("");
       setProgress(0);
       setPhase("loading");
       setMessage("กำลังโหลดและตรวจเฟิร์มแวร์…");
@@ -120,13 +126,16 @@ export default function TestFlash({ onBusyChange, projectId, preview }: TestFlas
   async function flash() {
     if (phase === "countdown") { flow.current?.abort(); return; }
     const loaded = firmware.current;
-    if (busy.current || !loaded || !supportedBrowser()) return;
+    if (busy.current || !loaded || !board || !supportedBrowser()) return;
     busy.current = true;
     const controller = new AbortController();
     flow.current = controller;
     const { signal } = controller;
     let current: FlashDevice | null = null;
     let startedWriting = false;
+    let installed = false;
+    const diagnostic: FlashDiagnostic = { step: "port", expectedChip: loaded.info.chip };
+    setDiagnostics("");
     try {
       // Keep the chooser in the original user activation, before any await.
       const matchingPorts = ports.current.filter(port => matchesBoard(port, board));
@@ -142,11 +151,13 @@ export default function TestFlash({ onBusyChange, projectId, preview }: TestFlas
       if (!matchesBoard(port, board)) throw new Error("บอร์ดไม่ตรงกับโปรเจกต์นี้");
       ports.current = [port];
       selectedPort.current = port;
-      current = await inspectFlashDevice(port, () => {});
+      current = await inspectFlashDevice(port, () => {}, update => Object.assign(diagnostic, update));
       signal.throwIfAborted();
       device.current = current;
       current.transport.setDeviceLostCallback(() => controller.abort());
-      checkFlashCompatibility(current, loaded.bytes, loaded.info);
+      diagnostic.step = "compatibility";
+            checkFlashCompatibility(current, loaded.bytes, loaded.info);
+            diagnostic.step = "countdown";
       setPhase("countdown");
       for (let seconds = 3; seconds > 0; seconds--) {
         signal.throwIfAborted();
@@ -157,28 +168,27 @@ export default function TestFlash({ onBusyChange, projectId, preview }: TestFlas
       if (!mounted.current) return;
       writing.current = true;
       startedWriting = true;
+            diagnostic.step = "write";
       setPhase("writing");
       setMessage("กำลังติดตั้ง อย่าถอดสายหรือออกจากหน้านี้");
-      await installFlashPackage(current, loaded.bytes, (written, total) => {
+      const result = await installFlashPackage(current, loaded.bytes, (written, total) => {
         if (mounted.current && total > 0) setProgress(Math.min(100, Math.floor(written / total * 100)));
       });
       // A verified install may disconnect USB as part of its final reset.
+      installed = true;
       if (mounted.current) {
         setProgress(100);
-        setPhase("success");
-        setMessage(`ติดตั้งสำเร็จ · ${board.afterFlash}`);
+        setMessage(result.reset === "attempted"
+          ? "ติดตั้งสำเร็จ ตรวจ MD5 แล้ว · ส่งสัญญาณรีเซ็ตแล้ว แต่ยังไม่ได้ยืนยันการบูตหรือภาพบนจอ"
+          : `ติดตั้งสำเร็จ ตรวจ MD5 แล้ว · รีเซ็ตอัตโนมัติไม่สำเร็จ ${board.afterFlash} ไม่ต้องแฟลชซ้ำ · ยังไม่ได้ยืนยันการบูตหรือภาพบนจอ`);
       }
     } catch (error) {
       if (signal.aborted && selectedPort.current) ports.current = [];
       if (mounted.current) {
         setPhase("error");
-        setMessage(startedWriting
-          ? "ติดตั้งไม่สำเร็จ อาจเขียนไปแล้วบางส่วน ทำตามขั้นตอน BOOT / RESET แล้วลองใหม่"
-          : signal.aborted || (error instanceof DOMException && error.name === "NotFoundError")
-            ? "หยุดแล้ว ยังไม่ได้ติดตั้ง กด Flash เพื่อลองใหม่"
-            : error instanceof Error && /พบ .*แต่|ไม่ตรง|revision/.test(error.message)
-                          ? "บอร์ดไม่ตรงกับโปรเจกต์นี้ กรุณาตรวจบอร์ดแล้วลองใหม่"
-                          : "ตรวจบอร์ดไม่ผ่าน ตรวจสายและทำตามขั้นตอน BOOT / RESET แล้วลองใหม่");
+        const cancelled = !startedWriting && ((diagnostic.step === "countdown" && signal.aborted) || (error instanceof DOMException && error.name === "NotFoundError"));
+        setMessage(cancelled ? "หยุดแล้ว ยังไม่ได้ติดตั้ง กด Flash เพื่อลองใหม่" : explainInstallFailure(error, diagnostic, startedWriting));
+        if (!cancelled) setDiagnostics(JSON.stringify({ ...diagnostic, error: safeFlashError(error) }, null, 2));
       }
     } finally {
       if (current) {
@@ -192,6 +202,8 @@ export default function TestFlash({ onBusyChange, projectId, preview }: TestFlas
         busy.current = false;
         flow.current = null;
         onBusyChange?.(false);
+        // Finish must be actionable immediately, after serial cleanup unlocks close().
+        if (installed && mounted.current) setPhase("success");
       }
     }
   }
@@ -199,21 +211,32 @@ export default function TestFlash({ onBusyChange, projectId, preview }: TestFlas
   return (
     <div className="space-y-4">
       <div className="space-y-1 text-sm">
-        {/* eslint-disable-next-line @next/next/no-img-element -- Small static board reference, also used by the standalone browser harness. */}
-                <img src={board.image} alt={board.name} width={180} height={120} className="h-28 w-44 object-contain" />
-                <p>{board.name} · {board.chip} · {board.flashSize}</p>
-                <p>ตรวจว่าบอร์ดจริงตรงกับภาพ · USB ยืนยันได้เฉพาะชิป</p>
-                {board.prepareSteps.map((step) => <p key={step}>{step}</p>)}
-                <p>ติดตั้งเฉพาะโปรแกรม ไม่ล้าง flash ทั้งหมด และไม่คัดลอก NVS/ไฟล์ข้อมูลจาก backup</p>
+        {board ? <>
+          {/* eslint-disable-next-line @next/next/no-img-element -- Static board reference shared with the standalone harness. */}
+          <img src={board.image} alt={board.name} width={180} height={120} className="h-28 w-44 object-contain" />
+          <p>{board.name} · {board.chip} · {board.flashSize}</p>
+          <p>ตรวจว่าบอร์ดจริงตรงกับภาพ · USB ยืนยันได้เฉพาะชิป</p>
+          {board.prepareSteps.map((step) => <p key={step}>{step}</p>)}
+        </> : <p>กำลังตรวจรุ่นบอร์ดจากเฟิร์มแวร์…</p>}
+        <p>ติดตั้งเฉพาะโปรแกรม ไม่ล้าง flash ทั้งหมด และไม่คัดลอก NVS/ไฟล์ข้อมูลจาก backup</p>
       </div>
       <div role="log" aria-live="polite" aria-atomic="true" className="min-h-32 whitespace-pre-wrap rounded border border-[var(--border)] p-4 text-sm">
         {message}
         {phase === "writing" && <p>{progress}%</p>}
+        {diagnostics && <details><summary>รายละเอียดวินิจฉัย (ไม่มีข้อมูลเฟิร์มแวร์หรือรหัสผ่าน)</summary><pre className="overflow-x-auto whitespace-pre-wrap break-words">{diagnostics}</pre></details>}
       </div>
-      <button type="button" onClick={() => void flash()}
+      <button type="button" onClick={() => {
+        if (phase !== "success") { void flash(); return; }
+        if (busy.current) return;
+        if (onClose) { onClose(); return; }
+        setProgress(0);
+        setDiagnostics("");
+        setPhase("ready");
+        setMessage("เฟิร์มแวร์พร้อม กด Flash เพื่อติดตั้ง");
+      }}
         disabled={phase === "loading" || phase === "connecting" || phase === "writing" || !hasFirmware}
         className="button primary w-full disabled:opacity-50">
-        {phase === "countdown" ? "ยกเลิก" : phase === "writing" ? `กำลังติดตั้ง…${progress}%` : phase === "success" ? "Flash อีกครั้ง" : "Flash"}
+        {phase === "countdown" ? "ยกเลิก" : phase === "writing" ? `กำลังติดตั้ง…${progress}%` : phase === "success" ? "Finish" : "Flash"}
       </button>
     </div>
   );

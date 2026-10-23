@@ -98,7 +98,9 @@ try {
   assert.equal(await page.evaluate(() => window.flashMock.installs), 1);
   await page.evaluate(() => window.flashMock.finish());
   await dialog.getByRole('log').filter({ hasText: 'ติดตั้งสำเร็จ' }).waitFor();
-  await close.click();
+  await modal();
+  assert.equal(await dialog.getByRole('button', { name: /Flash/ }).count(), 0);
+  await dialog.getByRole('button', { name: 'Finish', exact: true }).click();
   await closed();
   assert.equal(await page.evaluate(() => window.flashMock.opens), 0);
   assert.deepEqual(errors, []);

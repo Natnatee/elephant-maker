@@ -14,12 +14,12 @@ export async function launch() {
   return transient('playwright').chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL || 'msedge' });
 }
 export const origin = process.env.TEST_BASE_URL || 'http://localhost:3000';
-export function fixture() {
+export function fixture(chip = 'ESP32-C3') {
   const bytes = Buffer.alloc(0x10030, 0xff);
-  for (const offset of [0, 0x10000]) {
+  for (const offset of [chip === 'ESP32' ? 0x1000 : 0, 0x10000]) {
     bytes.fill(0, offset, offset + 48);
     bytes[offset] = 0xe9; bytes[offset + 1] = 1; bytes[offset + 3] = 0x20;
-    bytes.writeUInt16LE(5, offset + 12);
+    bytes.writeUInt16LE(chip === 'ESP32' ? 0 : 5, offset + 12);
     bytes.writeUInt32LE(0x3fc80000, offset + 24);
     bytes.writeUInt32LE(4, offset + 28);
     bytes[offset + 47] = 0xef;
@@ -84,7 +84,7 @@ export async function shape(scope) {
   assert.equal(await root.locator(':scope > *').count(), 3);
   assert.equal(await root.getByRole('button').count(), 1);
 }
-export async function buildHarness({ modal = false } = {}) {
+export async function buildHarness({ modal = false, projectId } = {}) {
   const component = modal ? 'ProjectFlash' : 'TestFlash';
   const componentPath = modal ? 'project-flash' : 'test-flash';
   let styles = '';
@@ -100,7 +100,7 @@ export async function buildHarness({ modal = false } = {}) {
     styles = (await tailwind.compile(css)).build(candidates);
   }
   const result = await transient('esbuild').build({
-    stdin: { contents: `import React from 'react'; import {createRoot} from 'react-dom/client'; import ${component} from './src/components/${componentPath}'; const style = document.createElement('style'); style.textContent = ${JSON.stringify(styles)}; document.head.append(style); createRoot(document.getElementById('root')).render(React.createElement(${component}, ${modal ? "{title: 'Test project'}" : 'null'}));`, resolveDir: process.cwd(), loader: 'tsx' },
+    stdin: { contents: `import React from 'react'; import {createRoot} from 'react-dom/client'; import ${component} from './src/components/${componentPath}'; const style = document.createElement('style'); style.textContent = ${JSON.stringify(styles)}; document.head.append(style); createRoot(document.getElementById('root')).render(React.createElement(${component}, ${JSON.stringify(modal ? {title: 'Test project', projectId} : {projectId})}));`, resolveDir: process.cwd(), loader: 'tsx' },
     bundle: true, write: false, platform: 'browser', format: 'iife', jsx: 'automatic',
     alias: { '@': path.resolve('src') },
     plugins: [{ name: 'fake-device-only-at-ui-boundary', setup(build) {
@@ -108,14 +108,16 @@ export async function buildHarness({ modal = false } = {}) {
       build.onLoad({ filter: /.*/, namespace: 'fake' }, () => ({ contents: `
         export async function inspectFlashDevice(port) {
           const s = window.flashMock; s.inspections.push(port.id); s.selected = port;
-          return {transport: {setDeviceLostCallback(fn) {s.lost = fn}, async disconnect() {s.closes++}}};
+                    if (s.inspectError) throw Error(s.inspectError);
+          return {transport: {setDeviceLostCallback(fn) {s.lost = fn}, async disconnect() {s.closes++; if (s.failCleanup) throw Error('cleanup failed')}}};
         }
         export function checkFlashCompatibility() {if (!window.flashMock.compatible) throw Error('incompatible');}
         export async function installFlashPackage(device, bytes, progress) {
           const s = window.flashMock; s.installs++; s.byteLength = bytes.length;
           progress(1, 4); await new Promise(resolve => {s.finish = resolve}); progress(4,4);
           if (s.failWrite) throw Error('write failed');
-          return {reset:s.reset};
+          if (s.reset === 'reset-disconnect') s.lost?.();
+          return {reset:['automatic', 'cleanup-failure', 'reset-disconnect'].includes(s.reset) ? 'attempted' : s.reset};
         }`, loader: 'js' }));
     } }],
   });

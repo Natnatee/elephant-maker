@@ -1,3 +1,4 @@
+import { safeFlashError } from "./flash-diagnostics";
 import type { LocalTestFlashManifest } from "./test-flash-local";
 import { validateTestFlashPackage, type TestFlashPackage } from "./test-flash-package";
 import { verifyPackageIntegrity } from "./test-flash-device";
@@ -33,6 +34,8 @@ export async function loadProjectFlashPackage(
     headers: { "x-elephant-local-test": "1" },
     signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
   };
+  let step = "manifest-request";
+  let status: number | undefined;
   try {
     if (source && !UUID.test(source.projectId)) throw new Error();
     const path = source ? `/api/projects/${source.projectId}/firmware` : "/api/test-flash/esp32-c3-check";
@@ -41,7 +44,9 @@ export async function loadProjectFlashPackage(
       ? { cache: options.cache, signal: options.signal, redirect: "error" as const }
       : options;
     const response = await fetch(path + preview, requestOptions);
+    status = response.status;
     if (!response.ok) throw new Error();
+    step = "manifest-validation";
     const manifest: LocalTestFlashManifest | ProjectFirmwareManifest = await response.json();
     let downloadUrl = "/api/test-flash/esp32-c3-check?download=1";
     if (source) {
@@ -77,7 +82,9 @@ export async function loadProjectFlashPackage(
       !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(manifest.preparedAt) ||
       !Number.isFinite(Date.parse(manifest.preparedAt))
     ) throw new Error();
+    step = "firmware-download";
     const download = await fetch(downloadUrl, requestOptions);
+    status = download.status;
     if (!download.ok || !download.body) throw new Error();
     const reader = download.body.getReader();
     const bytes = new Uint8Array(manifest.byteLength);
@@ -95,19 +102,23 @@ export async function loadProjectFlashPackage(
       reader.releaseLock();
     }
     if (length !== manifest.byteLength) throw new Error();
+    step = "firmware-sha256";
     const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)),
       (byte) => byte.toString(16).padStart(2, "0")).join("");
     if (digest !== manifest.sha256.toLowerCase()) throw new Error();
+    step = "image-validation";
     const info = validateTestFlashPackage(bytes);
     if (info.chip !== manifest.chip || info.flashBytes !== manifest.flashBytes || info.applicationOffset !== manifest.applicationOffset)
       throw new Error();
+    step = "image-integrity";
     await verifyPackageIntegrity(bytes, info);
     options.signal.throwIfAborted();
     return { bytes, info };
-  } catch {
+  } catch (error) {
     signal.throwIfAborted();
-    throw new Error(source
+    const diagnostic = ` [${step}${status === undefined ? "" : `; HTTP ${status}`}; ${safeFlashError(error)}]`;
+    throw new Error((source
       ? "ไม่พบเฟิร์มแวร์ที่พร้อมใช้งาน หรือโหลดและตรวจสอบไม่สำเร็จ กรุณาให้เจ้าของโปรเจกต์ตรวจไฟล์และสิทธิ์เข้าถึง แล้วเปิดหน้าต่างนี้ใหม่"
-      : "โหลดหรือตรวจเฟิร์มแวร์ไม่สำเร็จ ใช้ localhost ผ่าน pnpm dev และเตรียมชุดก่อน แล้วเปิดหน้านี้ใหม่");
+      : "โหลดหรือตรวจเฟิร์มแวร์ไม่สำเร็จ ใช้ localhost ผ่าน pnpm dev และเตรียมชุดก่อน แล้วเปิดหน้านี้ใหม่") + diagnostic);
   }
 }

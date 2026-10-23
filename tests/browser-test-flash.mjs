@@ -3,7 +3,7 @@ import { launch, origin, mockApi, mockSerial, ready, shape, buildHarness, harnes
 
 const browser = await launch();
 try {
-  for (const mode of ['valid', 'metadata', 'digest', 'missing']) {
+  for (const mode of process.argv.includes('--isolated') ? [] : ['valid', 'metadata', 'digest', 'missing']) {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
@@ -64,7 +64,7 @@ try {
     await page.close();
     console.log(`PASS isolated permitted ports ${JSON.stringify(granted)} + countdown cancel`);
   }
-  for (const outcome of ['unplug', 'incompatible', 'automatic', 'manual-required', 'failure']) {
+  for (const outcome of ['unplug', 'incompatible', 'automatic', 'manual-required', 'cleanup-failure', 'reset-disconnect', 'failure']) {
     const page = await harnessPage(browser, script, [true]);
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
@@ -72,10 +72,11 @@ try {
       window.flashMock.compatible = outcome !== 'incompatible';
       window.flashMock.reset = outcome;
       window.flashMock.failWrite = outcome === 'failure';
+      window.flashMock.failCleanup = outcome === 'cleanup-failure';
     }, outcome);
     await page.getByRole('button', { name: 'Flash', exact: true }).click();
     if (outcome === 'incompatible') {
-      await page.getByRole('log').filter({ hasText: /ไม่ผ่าน/ }).waitFor();
+      await page.getByRole('log').filter({ hasText: /compatibility ไม่สำเร็จ/ }).waitFor();
     } else {
       await page.getByRole('log').filter({ hasText: '3 วินาที' }).waitFor();
       if (outcome === 'unplug') {
@@ -89,7 +90,12 @@ try {
         assert.equal(await page.evaluate(() => window.flashMock.installs), 1);
         await page.evaluate(() => window.flashMock.finish());
         await page.getByRole('log').filter({ hasText: outcome === 'failure' ? 'ไม่สำเร็จ' : 'ติดตั้งสำเร็จ' }).waitFor();
-        if (outcome !== 'failure') assert.equal(await page.getByRole('log').innerText(), 'ติดตั้งสำเร็จ กดปุ่ม RESET บนบอร์ดเพื่อเริ่มใช้งาน โดยไม่ต้องกด BOOT');
+        if (outcome !== 'failure') {
+          const text = await page.getByRole('log').innerText();
+          assert.match(text, /ยังไม่ได้ยืนยันการบูตหรือภาพบนจอ/);
+          assert.match(text, outcome === 'manual-required' ? /ไม่ต้องแฟลชซ้ำ/ : /ส่งสัญญาณรีเซ็ตแล้ว/);
+          assert.equal(await page.getByRole('button', { name: 'Finish', exact: true }).count(), 1);
+        } else assert.equal(await page.getByRole('button', { name: 'Finish', exact: true }).count(), 0);
       }
     }
     await page.waitForFunction(() => window.flashMock.closes === 1);
@@ -97,6 +103,11 @@ try {
     if (['unplug', 'incompatible'].includes(outcome)) {
       await page.waitForTimeout(3100);
       assert.equal(await page.evaluate(() => window.flashMock.installs), 0);
+    }
+    if (['automatic', 'manual-required', 'cleanup-failure', 'reset-disconnect'].includes(outcome)) {
+      await page.getByRole('button', { name: 'Finish', exact: true }).click();
+      await ready(page);
+      assert.equal(await page.evaluate(() => window.flashMock.installs), 1);
     }
     assert.deepEqual(errors, []);
     await page.close();

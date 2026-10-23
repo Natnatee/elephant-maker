@@ -33,6 +33,13 @@ test("SuperMini profile includes board image, ordered BOOT instructions and rese
     true,
   );
 });
+test("CYD preparation defaults to automatic download, manual buttons only after connection failure", () => {
+  const cyd = compiledModule.exports.CYD_BOARD;
+  assert.match(cyd.prepareSteps[0], /USB.*Serial Monitor/);
+  assert.match(cyd.prepareSteps[1], /อัตโนมัติ.*ไม่ต้องกด BOOT/);
+  assert.match(cyd.prepareSteps[2], /เฉพาะเมื่อเชื่อมต่อไม่สำเร็จ.*ตรวจชื่อปุ่ม/);
+  assert.doesNotMatch(cyd.prepareSteps.join(' '), /กด BOOT ค้าง/);
+});
 test("file errors never advise resetting hardware and preserve actionable Thai reason", () => {
   const message = explain(new Error("SHA-256 ไม่ตรง"), "file");
   assert.match(message, /SHA-256 ไม่ตรง/);

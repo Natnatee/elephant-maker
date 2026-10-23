@@ -14,7 +14,7 @@ export async function buildHarness() {
       build.onLoad({filter: /.*/,namespace:'test'}, ({path: name}) => ({loader:'js',resolveDir:process.cwd(),contents:name === 'navigation' ? `export function useRouter(){return {replace(url,options){window.testState.navigation.push({type:'replace',url,options});history.replaceState(null,'',url)},push(url){window.testState.navigation.push({type:'push',url})}}}` : `
         import {uploadSpec,validateSubmissionDocument} from './src/lib/submission-validation';
         async function request(url,body){const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await r.json();if(!r.ok)throw Error(data.error);return data}
-        export async function saveSubmission(document,deploy){return request('/test/save',{document:validateSubmissionDocument(document,deploy),deploy})}
+        export async function saveSubmission(document,deploy){const pruned=validateSubmissionDocument(document,deploy);const kept=new Set(pruned.assets.map(a=>a.id));return request('/test/save',{document:pruned,deploy,discardAssetIds:document.assets.filter(a=>!kept.has(a.id)).map(a=>a.id)})}
         export async function uploadSubmissionAsset(projectId,file,kind){if(!(file instanceof File))throw Error('Expected real File');const spec=uploadSpec(file.name,kind,file.size);const sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer())),n=>n.toString(16).padStart(2,'0')).join('');return request('/test/upload',{projectId,...spec,sha256,fileIsReal:true})}
       `}));
     }}],
@@ -26,21 +26,22 @@ export async function buildHarness() {
 }
 export async function harnessPage(browser,bundle,initial) {
   const context=await browser.newContext({viewport:{width:1440,height:1000}});
-  const state={saves:[],uploads:[],status:initial?.status || 'draft',saved:initial || null,failUpload:false,hold:null,release:null};
+  const state={saves:[],uploads:[],status:initial?.status || 'draft',saved:initial || null,failUpload:false,failSave:false,events:[],hold:null,release:null};
   const errors=[];
   await context.route('**/*',async route=>{
     const url=new URL(route.request().url());
     assert.equal(url.origin,'http://localhost:4178','No auth/cloud/network allowed');
     if(url.pathname==='/test/upload') {
-      const data=route.request().postDataJSON();state.uploads.push(data);
+      const data=route.request().postDataJSON();state.uploads.push(data);state.events.push('upload');
       if(state.hold==='upload')await new Promise(resolve=>state.release=resolve);
       if(state.failUpload)return route.fulfill({status:500,json:{error:'Upload fixture failed'}});
       const assetId=`22222222-2222-4222-8222-${String(state.uploads.length).padStart(12,'0')}`;
       return route.fulfill({json:{id:assetId,name:data.name,path:`33333333-3333-4333-8333-333333333333/${data.projectId}/${assetId}.${data.extension}`,size:data.size,mimeType:data.mimeType,kind:data.kind,sha256:data.sha256}});
     }
     if(url.pathname==='/test/save') {
-      const data=route.request().postDataJSON();state.saves.push(data);
+      const data=route.request().postDataJSON();state.saves.push(data);state.events.push('save');
       if(state.hold==='save')await new Promise(resolve=>state.release=resolve);
+      if(state.failSave)return route.fulfill({status:500,json:{error:'Publish fixture failed'}});
       if(data.deploy)state.status='published';
       state.saved={document:data.document,status:state.status,updatedAt:'2026-10-17T00:00:00Z'};
       return route.fulfill({json:state.saved});

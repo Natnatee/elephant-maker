@@ -80,6 +80,7 @@ function harness(options = {}) {
         getChipDescription: async () => "Mock C3",
         getMajorChipVersion: async () => options.major ?? 1,
         getMinorChipVersion: async () => options.minor ?? 3,
+        getChipRevision: async () => options.major ?? 3,
       };
     }
     async connect(...args) {
@@ -94,7 +95,7 @@ function harness(options = {}) {
     }
     async readReg(address) {
       calls.push(["readReg", address]);
-      return 0x1234;
+      return options.register ?? 0x1234;
     }
     async runStub() {
       calls.push(["stub"]);
@@ -236,13 +237,26 @@ for (const failedIndex of [1, 4, 5]) {
   });
 }
 
-test("inspect uses manual ROM connect, prepares before stub, and returns full revision", async () => {
+test("classic CYD inspection uses ESP32 revision and read-only security, never C3 watchdog", async () => {
+  const h = harness({ chipName: "ESP32", register: 0 });
+  const updates = [];
+  const device = await h.api.inspectFlashDevice({}, () => {}, update => updates.push(update));
+  assert.equal(device.revision, 300);
+  assert.equal(device.flashBytes, 4194304);
+  assert.equal(device.loader.chip.CHIP_NAME, "ESP32");
+  assert.equal(h.calls.some(call => call[0] === "writeReg" || call[0] === "security" || call[0] === "writeFlash"), false);
+  assert.ok(updates.some(update => update.detectedChip === "ESP32"));
+  assert.deepEqual(h.calls.find(call => call[0] === "connect"), ["connect", "default_reset", 7]);
+  assert.ok(updates.some(update => update.step === "capacity" && update.stub));
+});
+
+test("inspect matches readback default-reset handshake, prepares before stub, and returns full revision", async () => {
   const h = harness();
   const port = {};
   const device = await h.api.inspectFlashDevice(port, () => {});
   assert.deepEqual(h.calls, [
     ["transport", port, false],
-    ["connect", "no_reset", 3],
+    ["connect", "default_reset", 7],
     ["security"],
     ...prepareCalls,
     ["stub"],
@@ -511,6 +525,10 @@ for (const reset of ["ok", "disconnect", "unsupported"]) {
   test(`reset after verified write: ${reset}`, async () => {
     const h = harness();
     const device = h.device();
+    device.transport = {
+      async setDTR(value) { h.calls.push(["DTR", value]); },
+      async setRTS(value) { h.calls.push(["RTS", value]); },
+    };
     if (reset !== "unsupported") device.loader.after = async (mode) => {
       h.calls.push(["after", mode]);
       if (reset === "disconnect") throw new Error("USB disconnected");
@@ -518,9 +536,48 @@ for (const reset of ["ok", "disconnect", "unsupported"]) {
     const result = await h.api.installFlashPackage(device, fixture(), () => {});
     assert.deepEqual(result, { reset: reset === "ok" ? "attempted" : "manual-required" });
     assert.deepEqual(h.calls.map(([name]) => name),
-      ["security", "writeFlash", ...(reset === "unsupported" ? [] : ["after"])]);
+      ["security", "writeFlash", ...(reset === "unsupported" ? [] : ["DTR", "RTS", "after"])]);
+    if (reset !== "unsupported") assert.deepEqual(h.calls.slice(-3), [["DTR", false], ["RTS", true], ["after", "hard_reset"]]);
   });
 }
+test("real SDK HardReset releases asserted RTS after its delay while stub is active", async () => {
+  const { ESPLoader } = await import('esptool-js');
+  const h = harness();
+  const signals = [];
+  const transport = {
+    async setDTR(value) { signals.push(['DTR', value]); },
+    async setRTS(value) { signals.push(['RTS', value, Date.now()]); },
+    getVid() { return 0x1a86; },
+    getPid() { return 0x7523; },
+    getInfo() { return 'simulated USB'; },
+  };
+  const sdk = new ESPLoader({ transport, baudrate: 115200,
+    terminal: { clean() {}, write() {}, writeLine() {} } });
+  sdk.IS_STUB = true;
+  sdk.chip = { CHIP_NAME: 'ESP32' };
+  const device = h.device({ transport });
+  device.loader.after = sdk.after.bind(sdk);
+  const result = await h.api.installFlashPackage(device, fixture(), () => {});
+  assert.equal(result.reset, 'attempted');
+  assert.deepEqual(signals.map(([name, value]) => [name, value]), [
+    ['DTR', false], ['RTS', true], ['RTS', false],
+  ]);
+  assert.ok(signals[2][2] - signals[1][2] >= 90);
+});
+
+for (const failedSignal of ['setDTR', 'setRTS']) {
+  test(`verified flash survives ${failedSignal} failure without retrying write`, async () => {
+    const h = harness();
+    const device = h.device({ transport: {
+      async setDTR() { if (failedSignal === 'setDTR') throw Error('unsupported'); },
+      async setRTS() { throw Error('disconnected'); },
+    } });
+    device.loader.after = async () => assert.fail('must not continue reset');
+    assert.deepEqual(await h.api.installFlashPackage(device, fixture(), () => {}), { reset: 'manual-required' });
+    assert.equal(h.calls.filter(([name]) => name === 'writeFlash').length, 1);
+  });
+}
+
 test("write or MD5 failure never attempts reset", async () => {
   const h = harness();
   const device = h.device();

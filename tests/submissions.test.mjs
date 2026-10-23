@@ -247,10 +247,12 @@ test("client saves validated documents with same-origin/no-store and uploads pre
   assert.equal(types.projectAssetUrl(projectId, uuid(3), true), `/api/projects/${projectId}/assets/${uuid(3)}?download=1`);
 });
 
-test("client does not complete failed uploads or expose backend upload details", async (t) => {
+test("client checks an ambiguous failed transfer through trusted finalizer without exposing backend details", async (t) => {
   const requests = [];
   t.mock.method(globalThis, "fetch", async (url, options) => {
-    requests.push(JSON.parse(options.body));
+    const body = JSON.parse(options.body);
+    requests.push(body);
+    if (body.action === "complete") return Response.json({ error: "not uploaded" }, { status: 400 });
     return Response.json({ id: uuid(3), path: "test-path", token: "test-token", mimeType: "image/png" });
   });
   const client = loadModule("../src/lib/submission-client.ts", {
@@ -258,7 +260,7 @@ test("client does not complete failed uploads or expose backend upload details",
     "./supabase/client": { createClient: () => ({ storage: { from: () => ({ uploadToSignedUrl: async () => ({ error: { message: "INTERNAL_SECRET" } }) }) } }) },
   });
   await assert.rejects(client.uploadSubmissionAsset(projectId, new File([new Uint8Array(16)], "x.png"), "image"), (error) => !error.message.includes("INTERNAL_SECRET"));
-  assert.deepEqual(requests.map((body) => body.action), ["prepare"]);
+  assert.deepEqual(requests.map((body) => body.action), ["prepare", "complete"]);
 });
 
 test("real Storage SDK multipart uses canonical MIME and unchanged bytes regardless of browser File.type", async (t) => {
@@ -319,4 +321,37 @@ test("client Save sends only pruned-away original asset IDs for cleanup", async 
   assert.deepEqual(bodies[0].document.assets, [document.assets[0]]);
   assert.deepEqual(record.document, bodies[0].document);
   assert.deepEqual(document, original);
+});
+
+
+test("upload retries finalize on the same path without retransferring successful bytes", async (t) => {
+  const actions = []; let transfers = 0; let failComplete = true;
+  const prepared = { id: uuid(3), path: `${ownerId}/${projectId}/${uuid(3)}.png`, token: "test-token", mimeType: "image/png" };
+  t.mock.method(globalThis, "fetch", async (_url, options) => {
+    const body = JSON.parse(options.body); actions.push(body.action);
+    if (body.action === "prepare") return Response.json(prepared);
+    if (failComplete) return Response.json({ error: "finalizer unavailable" }, { status: 503 });
+    assert.equal(body.path, prepared.path); return Response.json(asset(3));
+  });
+  const client = loadModule("../src/lib/submission-client.ts", {
+    "./submission-validation": validation,
+    "./supabase/client": { createClient: () => ({ storage: { from: () => ({ uploadToSignedUrl: async () => { transfers++; return { error: null }; } }) } }) },
+  });
+  const file = new File([new Uint8Array(16)], "cover.png");
+  await assert.rejects(client.uploadSubmissionAsset(projectId, file, "image"));
+  failComplete = false;
+  assert.deepEqual(await client.uploadSubmissionAsset(projectId, file, "image"), asset(3));
+  await client.uploadSubmissionAsset(projectId, file, "image");
+  assert.equal(transfers, 1);
+  assert.deepEqual(actions, ["prepare", "complete", "complete"]);
+});
+
+test("staged local metadata validates references without fabricated remote paths and never passes server validation", () => {
+  const doc = { ...publishable(), assets: [] };
+  const local = { id: doc.coverId, name: "cover.png", kind: "image", size: 16, mimeType: "image/png" };
+  assert.throws(() => validate(doc, true));
+  const result = validate(doc, true, [local]);
+  assert.equal(result.coverId, local.id);
+  assert.deepEqual(result.assets, []);
+  assert.throws(() => validate({ ...doc, assets: [local] }, true));
 });

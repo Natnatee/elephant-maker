@@ -26,8 +26,8 @@ export const CYD_BOARD = {
   flashSize: "4 MB",
   image: "/board/esp32-cyd.jpg",
   usbFilters: [],
-  prepareSteps: ["เสียบ USB ที่ส่งข้อมูลได้ และปิด Serial Monitor", "กด BOOT ค้าง กดแล้วปล่อย RESET จากนั้นปล่อย BOOT", "เลือกพอร์ตของบอร์ด"],
-  afterFlash: "กด RESET เพื่อเริ่มโปรแกรม",
+  prepareSteps: ["เสียบ USB ที่ส่งข้อมูลได้ และปิด Serial Monitor หรือโปรแกรมอื่นที่ใช้พอร์ต", "กด Flash แล้วเลือกพอร์ตของบอร์ด ระบบเข้าโหมดดาวน์โหลดอัตโนมัติ ไม่ต้องกด BOOT หรือ RESET ก่อน", "เฉพาะเมื่อเชื่อมต่อไม่สำเร็จ: ตรวจชื่อปุ่มบนบอร์ดจริงกับคู่มือรุ่นนั้นก่อนใช้ปุ่มเข้าโหมดดาวน์โหลด อย่าเดาว่าปุ่มใดคือ BOOT/RESET"],
+  afterFlash: "ใช้ปุ่มรีเซ็ตที่ตรวจชื่อกับคู่มือบอร์ดแล้ว หรือถอดเสียบ USB ใหม่เพื่อเริ่มโปรแกรม โดยไม่กดปุ่มเข้าโหมดดาวน์โหลด",
 } as const;
 
 export const FLASH_BOARDS = [SUPERMINI_BOARD, CYD_BOARD] as const;

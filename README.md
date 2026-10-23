@@ -38,7 +38,7 @@ NEXT_PUBLIC_SITE_URL=http://localhost:3000
 
 ## อ่าน firmware จากบอร์ด USB
 
-ใน `/submit` มีปุ่ม **อ่านจากบอร์ด USB** ใช้ Chrome/Edge บนคอมผ่าน HTTPS หรือ localhost ปิด Serial Monitor ก่อน และยอมรับคำเตือนข้อมูลลับก่อนเลือกพอร์ต หากต่อไม่ได้ให้กด BOOT ค้างแล้วกด RESET
+ใน `/submit` มีปุ่ม **อ่านเฟิร์มแวร์** / **เตรียมเฟิร์มแวร์** ใช้ Chrome/Edge บนคอมผ่าน HTTPS หรือ localhost ปิด Serial Monitor ก่อน และอ่านคำเตือนข้อมูลลับก่อนเลือกพอร์ต ไม่มี checkbox ยินยอมเพิ่ม หากต่อไม่ได้ให้กด BOOT ค้างแล้วกด RESET
 
 - ใช้ `esptool-js` อ่านชนิดชิปและขนาด flash จริง รองรับ ESP32/ESP32-C3 ขนาด 1–16 MB ไม่เดาขนาดจากชื่อบอร์ดหรือ USB ID
 - โหลด stub เข้า RAM แล้วอ่าน flash ทั้งหมดจาก address 0 ตรวจจำนวน bytes และ MD5 กับอุปกรณ์ก่อนเปิดให้ดาวน์โหลด ไม่มีคำสั่งเขียนหรือลบ flash
@@ -46,6 +46,14 @@ NEXT_PUBLIC_SITE_URL=http://localhost:3000
 - ตรวจได้เฉพาะชิป ไม่ยืนยันรุ่น PCB เช่น CYD และไม่ยืนยันว่า backup เหมาะแก่การเผยแพร่หรือ clone ไปอีกเครื่อง
 - ระบบอัปโหลด/ติดตั้งยังรองรับเฉพาะ merged ESP32-C3 SuperMini ตาม validator เดิม **ไม่รับ backup ESP32/CYD เป็น C3** การรองรับการเผยแพร่ CYD ต้องเพิ่ม board/partition contract และ validation แยกก่อน
 - ไฟล์ทดสอบอุปกรณ์จริงเก็บเฉพาะ `.local-firmware/` ซึ่งถูก gitignore และห้าม deploy
+
+### หลังติดตั้งผ่าน Web Serial
+
+- หลังเขียนและตรวจ MD5 ครบทุกช่วงแล้ว จะปล่อย DTR (GPIO0) → assert RTS (EN) → `loader.after("hard_reset")` ซึ่งใน esptool-js 0.7.0 รออย่างน้อย 100 ms แล้วปล่อย RTS จากนั้นจึง disconnect ไม่ใช้ soft reset ขณะอยู่ใน stub
+- CYD: เสียบ USB ตามปกติ ปิด Serial Monitor แล้วกด Flash ระบบเข้า download mode อัตโนมัติ ใช้ปุ่มเข้าโหมดดาวน์โหลดเฉพาะเมื่อเชื่อมต่อไม่ได้และตรวจชื่อปุ่มกับคู่มือบอร์ดจริงแล้ว ขั้นตอน BOOT/RESET ใช้ได้กับหลายบอร์ด ไม่ได้จำกัดเฉพาะ C3
+- C3 native USB อาจส่ง reset ไม่สำเร็จ หากเป็นเช่นนั้นจะแจ้งว่า firmware ผ่าน MD5 แล้ว แต่ต้องรีเซ็ตเอง ไม่ต้องแฟลชซ้ำ หากส่ง reset สำเร็จจะไม่บังคับรีเซ็ตเอง
+- “ส่งสัญญาณรีเซ็ตแล้ว” ไม่ใช่การยืนยันว่าแอปบูตหรือจอแสดงภาพแล้ว ไม่มีการอ่าน boot log/ตรวจหน้าจอ
+- สำเร็จเท่านั้นจะแสดง **Finish**: ปิด modal และคืน focus; หน้า `/test-flash` กลับสู่สถานะพร้อมโดยไม่แฟลชเอง หากเขียนล้มเหลวยังมี Flash ให้ลองใหม่และไม่ปิดอัตโนมัติ
 
 ## ฟอร์ม 5 ส่วน
 
@@ -55,17 +63,19 @@ NEXT_PUBLIC_SITE_URL=http://localhost:3000
 4. **Content** — บล็อกข้อความ Markdown ภาพ และ PDF จัดลำดับได้
 5. **Contact** — LINE, อีเมล, Facebook, โทรศัพท์, GitHub
 
-ปุ่มท้ายฟอร์มมีเพียง **Save / Preview / Deploy**:
+ปุ่มท้ายฟอร์มมีเพียง **Preview / Deploy** ไม่มีปุ่มบันทึกหรือ auto-save:
 
-- **Save** บันทึก `project_drafts` ส่วนตัว ข้อมูลยังไม่ครบได้ การแก้งานที่ live แล้วไม่ถอนเผยแพร่และไม่รั่วไปยังหน้าสาธารณะ
-- **Preview** บันทึกแล้วเปิด `/projects/{UUID}?preview=1` เฉพาะเจ้าของ
-- **Deploy** ต้องมีแท็กอย่างน้อย 1 ตัว ตรวจข้อมูลและไฟล์ก่อน snapshot ร่างลง `projects.content_data` พร้อมวัสดุและ `project_tags` แบบ atomic แล้วเปิดงานเป็น public
+- การเลือกภาพ/3D/PDF และการอ่านหรือเตรียม firmware เก็บ `File` และ object URL ในหน่วยความจำเครื่อง ไม่มี upload หรือสร้าง draft จนกด Deploy ไม่เก็บ binary หรือ secrets ใน localStorage
+- **Preview** เปิด dialog ในหน้าเดิม ใช้ renderer บล็อกเดียวกับหน้ารายละเอียด รองรับข้อมูลที่ยังไม่ครบ ไม่ upload/create/save และไม่เปลี่ยนงาน live (ไฟล์เดิมอาจอ่านผ่าน authorized asset URL และวิดีโออาจโหลดจากผู้ให้บริการ)
+- **Deploy** ตรวจข้อมูลก่อนเริ่ม upload ผ่าน signed URL และ trusted Edge finalizer ทุกไฟล์ แล้วเรียก save RPC เพื่อ snapshot `projects.content_data` พร้อมวัสดุและ `project_tags` แบบ atomic เพียงครั้งเดียว สร้าง skeleton draft ตอนเริ่ม upload เท่านั้น
+- ระหว่าง Deploy ล็อกฟอร์มเพื่อป้องกัน snapshot เปลี่ยนกลางทาง แจ้งความคืบหน้าเป็นจำนวนไฟล์ หากล้มเหลวยังคงข้อมูลในหน้าและ retry ใช้ไฟล์ที่ finalize แล้วซ้ำ ไม่เผยแพร่บางส่วน ไฟล์เดิมไม่ reupload และไฟล์ที่ลบส่งเข้าคิว cleanup ตอน final save
+- รีโหลด/ปิดหน้าจะสูญเสียไฟล์และการแก้ไขที่ยังไม่ Deploy มี beforeunload warning แต่ไม่ใช่การสำรองข้อมูล Background upload ไม่มี; API draft เดิมคงไว้เพื่อ compatibility
 
 แท็กหลัก: `ยานยนต์`, `บ้านและสวน`, `งานพิมพ์ 3D`, `อิเล็กทรอนิกส์`, `smart-gauge` ไม่มีตัวเลือกหมวดหมู่/โหมดหรือ tag preview แล้ว เอกสารเก่าที่ไม่มี `tags` ยังอ่านหมวดเดิมเป็นแท็กได้ รายละเอียด compatibility และ migration อยู่ใน [Supabase README](supabase/README.md#multi-tags-compatibility)
 
 ### Upload และ firmware
 
-Browser อัปโหลด bytes ตรงไป private bucket `project-assets` ผ่าน signed upload URL ไม่ส่งไฟล์ผ่าน Next.js API จึงหลีกเลี่ยงเพดาน request body 4.5 MB ของ Next.js/Vercel API เส้นทาง API รับเฉพาะ JSON สำหรับเตรียม/ลงทะเบียนไฟล์และบันทึกงาน
+เมื่อกด Deploy เท่านั้น Browser อัปโหลด bytes ตรงไป private bucket `project-assets` ผ่าน signed upload URL ไม่ส่งไฟล์ผ่าน Next.js API จึงหลีกเลี่ยงเพดาน request body 4.5 MB ของ Next.js/Vercel API เส้นทาง API รับเฉพาะ JSON สำหรับเตรียม/ลงทะเบียนไฟล์และบันทึกงาน
 
 | ไฟล์ | ขนาดสูงสุดต่อไฟล์ |
 | --- | --- |
@@ -93,7 +103,8 @@ Signed URL เป็น bearer capability และอาจยังใช้�
 src/components/submit-form.tsx       ฟอร์ม 5 ส่วน
 src/lib/submission-types.ts          document/asset/material/contact types
 src/lib/submission-validation.ts     validation และ upload limits
-src/lib/submission-client.ts         Save และ browser direct signed upload
+src/lib/submission-staging.ts        local File queue, validation, Deploy snapshot/remap
+src/lib/submission-client.ts         save compatibility และ retryable direct signed upload
 src/lib/submission-server.ts         auth/ownership, Storage checks, persistence
 src/lib/submission-http.ts           JSON/Origin checks และ private responses
 src/lib/data.ts                      Supabase gallery/public detail queries

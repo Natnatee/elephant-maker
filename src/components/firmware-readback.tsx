@@ -6,13 +6,13 @@ import { FLASH_BOARDS, getFlashBoard, type FlashBoardId } from "@/lib/flash-boar
 import { prepareFirmwareDeposit, exportFirmwareForDeposit } from "@/lib/firmware-deposit";
 import { createReadbackDiagnostics, readFlashWithDigest, readFirmwareBackupWithFallback, safeReadbackError } from "@/lib/firmware-readback";
 import { estimateReadRemaining, formatReadDuration } from "@/lib/firmware-read-progress";
-import { uploadSubmissionAsset } from "@/lib/submission-client";
-import type { SubmissionAsset } from "@/lib/submission-types";
+import type { FirmwareDepositOptions } from "@/lib/firmware-deposit";
 
-export default function FirmwareReadback({ disabled, projectId, initialBoardId, onBusyChange, onAttached }: {
-  disabled: boolean; projectId: string; initialBoardId: string;
+export default function FirmwareReadback({ disabled, initialBoardId, onBusyChange, onAttached, onPendingChange }: {
+  disabled: boolean; initialBoardId: string;
   onBusyChange: (busy: boolean) => void;
-  onAttached: (asset: SubmissionAsset, boardId: FlashBoardId) => void;
+  onPendingChange?: () => void;
+  onAttached: (file: File, boardId: FlashBoardId, options: FirmwareDepositOptions) => void;
 }) {
   const [boardId, setBoardId] = useState<FlashBoardId | "">(getFlashBoard(initialBoardId)?.id ?? "");
   const [route, setRoute] = useState<"usb" | "file">("usb");
@@ -21,7 +21,7 @@ export default function FirmwareReadback({ disabled, projectId, initialBoardId, 
   const [diagnosticsText, setDiagnosticsText] = useState("");
   const [copyStatus, setCopyStatus] = useState("");
   const [pending, setPending] = useState<File | null>(null);
-  const [readProgress, setReadProgress] = useState<{ phase: "connecting" | "read" | "verify" | "local" | "upload" | "done" | "error"; percent: number; elapsed: number; remaining: number | null } | null>(null);
+  const [readProgress, setReadProgress] = useState<{ phase: "connecting" | "read" | "verify" | "local" | "done" | "error"; percent: number; elapsed: number; remaining: number | null } | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   const firstSample = useRef<{ time: number; percent: number } | null>(null);
   const readStarted = useRef(0);
@@ -29,8 +29,8 @@ export default function FirmwareReadback({ disabled, projectId, initialBoardId, 
   useEffect(() => () => stopTimer(), []);
   const locked = useRef(false);
   const board = getFlashBoard(boardId);
-  const [uploadedName, setUploadedName] = useState("");
-  function reset() { stopTimer(); setReadProgress(null); setPending(null); setUploadedName(""); setMessage(""); setDiagnosticsText(""); setCopyStatus(""); }
+  const [preparedName, setPreparedName] = useState("");
+  function reset() { stopTimer(); setReadProgress(null); setPending(null); setPreparedName(""); setMessage(""); setDiagnosticsText(""); setCopyStatus(""); }
   async function copyDiagnostics() {
     try { await navigator.clipboard.writeText(diagnosticsText); setCopyStatus("คัดลอกแล้ว"); }
     catch { setCopyStatus("คัดลอกไม่ได้ กรุณาเลือกข้อความด้านล่าง"); }
@@ -50,33 +50,30 @@ export default function FirmwareReadback({ disabled, projectId, initialBoardId, 
     stopTimer();
     setReadProgress(previous => previous && ({ ...previous, elapsed: performance.now() - readStarted.current, remaining: null }));
   }
-  async function upload(file: File, selected: FlashBoardId) {
+  async function prepare(file: File, selected: FlashBoardId) {
     setMessage("กำลังเตรียมไฟล์…");
     setReadProgress(previous => previous && ({ ...previous, phase: "local", remaining: null }));
     if (!/\.bin$/i.test(file.name)) throw new Error("เลือกไฟล์ .bin เท่านั้น");
     const bytes = new Uint8Array(await file.arrayBuffer());
-    // The visible notice + explicit upload action authorizes upload, not a claim of sanitization.
+    // Preparation preserves the sensitive-data notice; publication happens only on Deploy.
     const options = { boardId: selected, sensitiveDataConsent: true };
     let prepared = file;
     if (bytes.length === 4194304) {
       const result = await exportFirmwareForDeposit(bytes, options);
       prepared = new File([new Uint8Array(result.bytes)], file.name.replace(/\.bin$/i, "-publish.bin"), { type: "application/octet-stream" });
     } else await prepareFirmwareDeposit(bytes, options);
-    setMessage("กำลังอัปโหลด…");
-    setReadProgress(previous => previous && ({ ...previous, phase: "upload", remaining: null }));
-    const asset = await uploadSubmissionAsset(projectId, prepared, "firmware", options);
-    onAttached(asset, selected);
+    onAttached(prepared, selected, options);
     setPending(null);
-    setUploadedName(prepared.name);
-    setMessage("อัปโหลดเฟิร์มแวร์แล้ว");
+    setPreparedName(prepared.name);
+    setMessage("พร้อมอัปโหลดตอน Deploy");
     setReadProgress(previous => previous && ({ ...previous, phase: "done", percent: 100, remaining: null }));
   }
-  async function uploadFile() {
+  async function prepareFile() {
     if (!pending || !board || locked.current || disabled) return;
     start(); stopTimer(); setMessage(""); beginProgress("local");
-    try { await upload(pending, board.id); }
+    try { await prepare(pending, board.id); }
     catch (error) {
-      setMessage(error instanceof Error ? error.message : "อัปโหลดไม่สำเร็จ ลองอีกครั้ง");
+      setMessage(error instanceof Error ? error.message : "เตรียมไฟล์ไม่สำเร็จ ลองอีกครั้ง");
       setReadProgress(previous => previous && ({ ...previous, phase: "error" }));
     } finally { endProgress(); finish(); }
   }
@@ -128,7 +125,7 @@ export default function FirmwareReadback({ disabled, projectId, initialBoardId, 
         setReadProgress(previous => previous && ({ ...previous, phase: "connecting", percent: 0, remaining: null }));
       }, diagnostics);
       if (result.boardId !== board.id) throw new Error("ชิปไม่ตรงกับบอร์ดที่เลือก");
-      await upload(new File([new Uint8Array(result.bytes)], `${result.boardId}-backup.bin`, { type: "application/octet-stream" }), result.boardId);
+      await prepare(new File([new Uint8Array(result.bytes)], `${result.boardId}-backup.bin`, { type: "application/octet-stream" }), result.boardId);
     } catch (error) {
       diagnostics.failure(error);
       const phase = diagnostics.snapshot().phase;
@@ -145,22 +142,22 @@ export default function FirmwareReadback({ disabled, projectId, initialBoardId, 
   }
   return <div className="sf-asset-group">
     <h3>Firmware <small>ไม่บังคับ</small></h3>
-    {!uploadedName && <>
+    {!preparedName && <>
     <div className="sf-board-grid" role="group" aria-label="เลือกบอร์ดจริงของคุณ">{FLASH_BOARDS.map(item => <button key={item.id} type="button" disabled={disabled || busy} aria-pressed={boardId === item.id} onClick={() => { reset(); setBoardId(item.id);  }}><img src={item.image} alt={item.name} width={180} height={120} /><span>{item.name}</span><small>{item.chip} · {item.flashSize}</small></button>)}</div>
     <p className="sf-hint">เลือกบอร์ดจริงของคุณ · USB ตรวจได้เฉพาะชิป ไม่ยืนยันรุ่นแผงวงจร</p>
-    <div className="sf-firmware-routes" role="group" aria-label="วิธีเพิ่ม firmware">{(["usb", "file"] as const).map(value => <button type="button" key={value} disabled={disabled || busy} aria-pressed={route === value} onClick={() => { reset(); setRoute(value); }}>{value === "usb" ? "อ่านจาก USB" : "อัปโหลด .bin"}</button>)}</div>
-    {route === "usb" ? <p className="sf-hint">เชื่อมต่อ USB เพื่ออ่านและอัปโหลด ไม่เขียนหรือลบบอร์ด หลังอ่านอาจต้องกด RESET</p> : <label className="sf-upload">เลือกไฟล์ .bin<input aria-label="เลือกไฟล์ firmware .bin" type="file" accept=".bin" disabled={disabled || busy || !board} onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (file && !locked.current) { reset(); setPending(file); } }} /></label>}
+    <div className="sf-firmware-routes" role="group" aria-label="วิธีเพิ่ม firmware">{(["usb", "file"] as const).map(value => <button type="button" key={value} disabled={disabled || busy} aria-pressed={route === value} onClick={() => { reset(); setRoute(value); }}>{value === "usb" ? "อ่านจาก USB" : "เลือก .bin"}</button>)}</div>
+    {route === "usb" ? <p className="sf-hint">เชื่อมต่อ USB เพื่ออ่านและเตรียมไฟล์ในเครื่อง ไม่เขียนหรือลบบอร์ด หลังอ่านอาจต้องกด RESET</p> : <label className="sf-upload">เลือกไฟล์ .bin<input aria-label="เลือกไฟล์ firmware .bin" type="file" accept=".bin" disabled={disabled || busy || !board} onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (file && !locked.current) { reset(); setPending(file); onPendingChange?.(); } }} /></label>}
     {pending && <p className="sf-hint">{pending.name} · ยังไม่อัปโหลด</p>}
     <p className="sf-hint">ไฟล์อาจมีรหัสผ่านหรือข้อมูลส่วนตัว ตรวจสอบก่อนเผยแพร่</p>
-    <button className="sf-primary" type="button" disabled={disabled || busy || !board || (route === "file" && !pending)} onClick={() => void (route === "usb" ? read() : uploadFile())}>อัปโหลดเฟิร์มแวร์</button>
+    <button className="sf-primary" type="button" disabled={disabled || busy || !board || (route === "file" && !pending)} onClick={() => void (route === "usb" ? read() : prepareFile())}>{route === "usb" ? "อ่านเฟิร์มแวร์" : "เตรียมเฟิร์มแวร์"}</button>
     </>}
     {readProgress && <div className="sf-read-progress" aria-label="ความคืบหน้าการอ่าน firmware">
-      <p>{({ connecting: "กำลังเชื่อมต่อ / รอเลือกพอร์ต", read: readProgress.percent === 100 ? "รับข้อมูลครบ กำลังตรวจ MD5 ก่อนยืนยันสำเร็จ" : "กำลังอ่าน flash", verify: "กำลังตรวจสอบ MD5", local: "กำลังเตรียมไฟล์", upload: "กำลังอัปโหลด", done: "อัปโหลดเฟิร์มแวร์แล้ว", error: "ดำเนินการไม่สำเร็จ" })[readProgress.phase]}</p>
+      <p>{({ connecting: "กำลังเชื่อมต่อ / รอเลือกพอร์ต", read: readProgress.percent === 100 ? "รับข้อมูลครบ กำลังตรวจ MD5 ก่อนยืนยันสำเร็จ" : "กำลังอ่าน flash", verify: "กำลังตรวจสอบ MD5", local: "กำลังเตรียมไฟล์", done: "พร้อมอัปโหลดตอน Deploy", error: "ดำเนินการไม่สำเร็จ" })[readProgress.phase]}</p>
       <div className="sf-read-progress-bar"><progress aria-label="ความคืบหน้า firmware" max={100} value={["read", "verify", "done"].includes(readProgress.phase) ? readProgress.percent : undefined} />{["read", "verify", "done"].includes(readProgress.phase) && <span>{readProgress.percent}%</span>}</div>
       <p>ใช้เวลา {formatReadDuration(readProgress.elapsed)}{readProgress.phase === "read" && readProgress.percent < 100 ? readProgress.remaining === null ? " · เหลือประมาณ กำลังคำนวณ… · รวมประมาณ กำลังคำนวณ…" : ` · เหลือประมาณ ${formatReadDuration(readProgress.remaining)} · รวมประมาณ ${formatReadDuration(readProgress.elapsed + readProgress.remaining)} (เฉพาะอ่าน ไม่รวมตรวจสอบ)` : !["done", "error"].includes(readProgress.phase) ? " · เหลือประมาณ กำลังคำนวณ…" : ""}</p>
     </div>}
     <p role="status">{message}</p>
-    {uploadedName && <div className="sf-firmware-pending"><p>{uploadedName}</p><p className="sf-hint">อัปโหลดไปยัง Storage แล้ว · เพิ่มไฟล์ 3D ต่อได้ กด Save เพื่อบันทึกโปรเจกต์ หรือ Deploy เพื่อเผยแพร่</p></div>}
+    {preparedName && <div className="sf-firmware-pending"><p>{preparedName}</p><p className="sf-hint">ไฟล์อยู่ในเครื่อง · พร้อมอัปโหลดตอน Deploy · ปิดหรือรีโหลดหน้าจะสูญเสียไฟล์ที่เตรียมไว้</p></div>}
     {diagnosticsText && <details><summary>รายละเอียดการอ่าน (ไม่มีข้อมูล firmware)</summary><p className="sf-hint">เก็บเฉพาะขั้นตอน ความเร็ว ตำแหน่ง จำนวน bytes เวลา และรหัสข้อผิดพลาดในเครื่อง ไม่อัปโหลดอัตโนมัติ</p><button type="button" onClick={() => void copyDiagnostics()}>คัดลอก diagnostics</button><span role="status">{copyStatus}</span><pre style={{ maxHeight: "20rem", overflow: "auto", whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{diagnosticsText}</pre></details>}
   </div>;
 }

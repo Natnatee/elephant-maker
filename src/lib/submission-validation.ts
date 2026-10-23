@@ -36,7 +36,7 @@ export function uploadSpec(name: unknown, kind: unknown, size: unknown) {
   return { name: filename, kind: assetKind, size, extension: extension!, mimeType };
 }
 
-export function validateSubmissionDocument(input: unknown, deploy = false): SubmissionDocument {
+export function validateSubmissionDocument(input: unknown, deploy = false, localAssets: readonly { id: string; name: string; kind: AssetKind; size: number; mimeType: string }[] = []): SubmissionDocument {
   if (!object(input) || new TextEncoder().encode(JSON.stringify(input)).length > 1048576) fail();
   keys(input, ["version", "id", "title", "category", "tags", "summary", "highlight", "coverId", "galleryIds", "firmwareId", "boardId", "modelIds", "assets", "materials", "blocks", "contacts"]);
   if (input.version !== 1) fail();
@@ -54,10 +54,16 @@ export function validateSubmissionDocument(input: unknown, deploy = false): Subm
     return { id: assetId, name: spec.name, path, size: spec.size, mimeType: spec.mimeType, kind: spec.kind, sha256: value.sha256 as string | null };
   });
   if (new Set(assets.map(asset => asset.id)).size !== assets.length) fail();
+  const referenceAssets = [...assets, ...localAssets.map(asset => {
+    const spec = uploadSpec(asset.name, asset.kind, asset.size);
+    if (!isProjectId(asset.id) || spec.mimeType !== asset.mimeType || assets.some(remote => remote.id === asset.id)) fail();
+    return asset;
+  })];
+  if (new Set(referenceAssets.map(asset => asset.id)).size !== referenceAssets.length) fail();
   const used = new Set<string>();
   function reference(value: unknown, kind?: AssetKind) {
     const assetId = id(value);
-    const asset = assets.find(asset => asset.id === assetId);
+    const asset = referenceAssets.find(asset => asset.id === assetId);
     if (!asset || (kind && asset.kind !== kind)) fail("ไม่พบไฟล์ที่แนบ กรุณาอัปโหลดใหม่");
     used.add(assetId);
     return assetId;

@@ -1,5 +1,6 @@
 import type { ESPLoader, Transport } from "esptool-js";
 import SparkMD5 from "spark-md5";
+import type { FlashDiagnostic } from "./flash-diagnostics";
 import {
   validateTestFlashPackage,
   type TestFlashPackage,
@@ -54,6 +55,7 @@ export async function assertDeviceSecurity(loader: Pick<ESPLoader, "chip" | "rea
 export async function inspectFlashDevice(
   port: SerialPort,
   log: (line: string) => void,
+  diagnose: (update: Partial<FlashDiagnostic>) => void = () => {},
 ): Promise<FlashDevice> {
   const { ESPLoader, Transport } = await import("esptool-js");
   const transport = new Transport(port, false);
@@ -65,16 +67,21 @@ export async function inspectFlashDevice(
     terminal: { clean() {}, write: log, writeLine: log },
   });
   try {
-    // The user has already entered download mode. Do not auto-reset into application code.
-    await loader.connect("no_reset", 3);
+    // Match readback's main() handshake without starting its stub before security checks.
+    diagnose({ step: "connect" });
+    await loader.connect("default_reset", 7);
+        diagnose({ step: "chip", detectedChip: ["ESP32", "ESP32-C3"].includes(loader.chip.CHIP_NAME) ? loader.chip.CHIP_NAME : "unsupported" });
     if (loader.chip.CHIP_NAME !== "ESP32-C3" && loader.chip.CHIP_NAME !== "ESP32") {
       throw new Error(
-        `พบ ${loader.chip.CHIP_NAME} แต่หน้านี้รองรับ ESP32-C3 เท่านั้น`,
+        `พบ ${loader.chip.CHIP_NAME} แต่หน้านี้รองรับ ESP32 และ ESP32-C3 เท่านั้น`,
       );
     }
+    diagnose({ step: "security" });
     await assertDeviceSecurity(loader);
+    diagnose({ step: "watchdog" });
     if (loader.chip.CHIP_NAME === "ESP32-C3") await prepareC3DownloadSession(loader);
-    const description = await loader.chip.getChipDescription(loader);
+    diagnose({ step: "revision" });
+        const description = await loader.chip.getChipDescription(loader);
     const c3 = loader.chip as typeof loader.chip & {
       getMajorChipVersion(loader: ESPLoader): Promise<number>;
       getMinorChipVersion(loader: ESPLoader): Promise<number>;
@@ -82,19 +89,22 @@ export async function inspectFlashDevice(
     const revision = loader.chip.CHIP_NAME === "ESP32"
       ? (await (loader.chip as typeof loader.chip & { getChipRevision(loader: ESPLoader): Promise<number> }).getChipRevision(loader)) * 100
       : (await c3.getMajorChipVersion(loader)) * 100 + (await c3.getMinorChipVersion(loader));
-    await loader.chip.postConnect?.(loader);
+    diagnose({ revision, step: "stub" });
+        await loader.chip.postConnect?.(loader);
     // This helper executes in RAM only; it does not replace firmware in Flash.
     await loader.runStub();
     if (!loader.IS_STUB)
       throw new Error("เริ่มตัวช่วยใน RAM ไม่สำเร็จ จึงหยุดก่อนเขียน");
-    const flashSize = await loader.detectFlashSize();
+    diagnose({ stub: loader.IS_STUB, step: "capacity" });
+        const flashSize = await loader.detectFlashSize();
     if (!flashSize)
       throw new Error("ตรวจขนาด Flash ไม่ได้ จึงยังไม่อนุญาตให้แฟลช");
     const match = /^(1|2|4|8|16)MB$/.exec(flashSize);
     if (!match) throw new Error("ขนาด Flash นี้อยู่นอกขอบเขตทดลอง 1–16 MB");
     const flashBytes = Number(match[1]) * 1024 * 1024;
     if (flashBytes <= 0) throw new Error("ขนาด Flash ที่อ่านได้ไม่ถูกต้อง");
-    return { loader, transport, description, revision, flashBytes, flashSize };
+    diagnose({ flashBytes });
+        return { loader, transport, description, revision, flashBytes, flashSize };
   } catch (error) {
     await transport.disconnect().catch(() => {});
     throw error;
@@ -209,6 +219,11 @@ export async function installFlashPackage(
   // writeFlash has verified every range's MD5 before reset can disconnect native USB.
   if (typeof device.loader.after === "function") {
     try {
+      // esptool-js 0.7 HardReset only waits and releases RTS. Assert EN first;
+      // release GPIO0 (DTR) so the chip boots the application, not the ROM loader.
+      // Use Transport APIs to retain the Windows usbser.sys DTR workaround.
+      await device.transport.setDTR(false);
+      await device.transport.setRTS(true);
       await device.loader.after("hard_reset");
       return { reset: "attempted" };
     } catch {

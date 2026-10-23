@@ -2,7 +2,7 @@ import { parseVideoUrl } from "@/lib/video";
 import { ProjectMarkdown } from "./project-markdown";
 import { projectAssetUrl, type SubmissionDocument } from "@/lib/submission-types";
 
-export function ProjectDocument({ projectId, document }: { projectId: string; document: SubmissionDocument }) {
+export function ProjectDocument({ projectId, document, resolveAsset }: { projectId: string; document: SubmissionDocument; resolveAsset?: (id: string) => { name: string; kind: string; url: string } | undefined }) {
   return <>{document.blocks.map((block) => {
     if (block.type === "text") return <ProjectMarkdown key={block.id} content={block.text} />;
     if (block.type === "video") {
@@ -14,9 +14,9 @@ export function ProjectDocument({ projectId, document }: { projectId: string; do
 
       </figure>;
     }
-    const asset = document.assets.find((asset) => asset.id === block.assetId);
+    const asset = resolveAsset ? resolveAsset(block.assetId) : document.assets.find((asset) => asset.id === block.assetId);
     if (!asset) return null;
-    const url = projectAssetUrl(projectId, asset.id);
+    const url = "url" in asset ? asset.url : projectAssetUrl(projectId, asset.id);
     if (asset.kind === "image") return <figure key={block.id}>
       {/* The asset endpoint redirects to a private, short-lived signed URL. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -25,7 +25,7 @@ export function ProjectDocument({ projectId, document }: { projectId: string; do
     </figure>;
     return <div key={block.id} className="my-4">
 
-      <a className="project-material-link" href={projectAssetUrl(projectId, asset.id, true)} download>{asset.name} ↓</a>
+      <a className="project-material-link" href={"url" in asset ? asset.url : projectAssetUrl(projectId, asset.id, true)} download>{asset.name} ↓</a>
     </div>;
   })}</>;
 }

@@ -18,6 +18,9 @@ export async function saveSubmission(document: SubmissionDocument, deploy: boole
   return post<SubmissionRecord>("/api/projects", { document: prunedDoc, deploy, discardAssetIds });
 }
 
+type UploadAttempt = { prepared: { id: string; path: string; token: string; mimeType: string }; transferred: boolean; asset?: SubmissionAsset };
+const attempts = new WeakMap<File, Map<string, UploadAttempt>>();
+
 export async function uploadSubmissionAsset(projectId: string, file: File, kind: AssetKind, firmwareOptions?: import("./firmware-deposit").FirmwareDepositOptions): Promise<SubmissionAsset> {
   const spec = uploadSpec(file.name, kind, file.size);
   if (kind === "firmware") {
@@ -27,10 +30,32 @@ export async function uploadSubmissionAsset(projectId: string, file: File, kind:
     const boardId = firmwareOptions?.boardId ?? (bytes[0] === 0xe9 ? "esp32-c3-supermini" : "esp32-cyd");
     await prepareFirmwareDeposit(bytes, { ...firmwareOptions, boardId });
   }
-  const prepared = await post<{ id: string; path: string; token: string; mimeType: string }>(`/api/projects/${projectId}/assets`, { action: "prepare", name: spec.name, size: spec.size, kind });
+  let fileAttempts = attempts.get(file);
+  if (!fileAttempts) { fileAttempts = new Map(); attempts.set(file, fileAttempts); }
+  const key = `${projectId}:${kind}`;
+  let attempt = fileAttempts.get(key);
+  if (attempt?.asset) return attempt.asset;
+  if (!attempt) {
+    const prepared = await post<UploadAttempt["prepared"]>(`/api/projects/${projectId}/assets`, { action: "prepare", name: spec.name, size: spec.size, kind });
+    attempt = { prepared, transferred: false };
+    fileAttempts.set(key, attempt);
+  } else if (!attempt.transferred) {
+    attempt.prepared = await post<UploadAttempt["prepared"]>(`/api/projects/${projectId}/assets`, { action: "prepare", id: attempt.prepared.id, name: spec.name, size: spec.size, kind });
+  }
+  const { prepared } = attempt;
   // Storage's multipart upload uses the Blob MIME, not the contentType option.
   const body = file.slice(0, file.size, spec.mimeType);
-  const { error } = await createClient().storage.from("project-assets").uploadToSignedUrl(prepared.path, prepared.token, body, { contentType: prepared.mimeType, cacheControl: "300", upsert: false });
-  if (error) throw new Error("อัปโหลดไม่สำเร็จ กรุณาลองใหม่");
-  return post<SubmissionAsset>(`/api/projects/${projectId}/assets`, { action: "complete", id: prepared.id, path: prepared.path, name: spec.name, size: spec.size, kind });
+  if (!attempt.transferred) {
+    const { error } = await createClient().storage.from("project-assets").uploadToSignedUrl(prepared.path, prepared.token, body, { contentType: prepared.mimeType, cacheControl: "300", upsert: false });
+    // A lost response may mean the object already exists. Finalize that same path first.
+    if (error) {
+      try {
+        attempt.asset = await post<SubmissionAsset>(`/api/projects/${projectId}/assets`, { action: "complete", id: prepared.id, path: prepared.path, name: spec.name, size: spec.size, kind });
+        return attempt.asset;
+      } catch { throw new Error("อัปโหลดไม่สำเร็จ กรุณาลองใหม่"); }
+    }
+    attempt.transferred = true;
+  }
+  attempt.asset = await post<SubmissionAsset>(`/api/projects/${projectId}/assets`, { action: "complete", id: prepared.id, path: prepared.path, name: spec.name, size: spec.size, kind });
+  return attempt.asset;
 }

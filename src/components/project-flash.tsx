@@ -81,6 +81,7 @@ export default function ProjectFlash({ title, projectId, preview }: { title: str
               preview={preview}
               projectTitle={title}
               onBusyChange={handleBusyChange}
+              onClose={close}
             />
           </div>
         )}

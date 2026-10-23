@@ -4,8 +4,11 @@
 
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { useRouter } from "next/navigation";
+import { ProjectDocument } from "./project-document";
+import { deployStagedSubmission, referencedAssetIds, stageAsset, type LocalAsset } from "@/lib/submission-staging";
+import type { FirmwareDepositOptions } from "@/lib/firmware-deposit";
 import { saveSubmission, uploadSubmissionAsset } from "@/lib/submission-client";
-import { PROJECT_TAGS, projectAssetUrl, type AssetKind, type ContactChannel, type SubmissionAsset, type SubmissionDocument, type SubmissionRecord } from "@/lib/submission-types";
+import { PROJECT_TAGS, projectAssetUrl, type AssetKind, type ContactChannel, type SubmissionDocument, type SubmissionRecord } from "@/lib/submission-types";
 import { parseVideoUrl } from "@/lib/video";
 import { ContactIcon } from "./contact-icon";
 import FirmwareReadback from "./firmware-readback";
@@ -22,18 +25,29 @@ const accepts: Record<AssetKind, string> = { image: ".jpg,.jpeg,.png,.webp", fir
 
 export default function SubmitForm({ initial }: { initial: SubmissionRecord }) {
   const router = useRouter();
-  // Keep local edits when replacing the editor URL after its first save.
+  // Unsaved edits and File references live only for this editor session.
   const [document, setDocument] = useState(initial.document);
   const [status, setStatus] = useState(initial.status);
   const [dirty, setDirty] = useState(false);
-  const [uploading, setUploading] = useState(false);
+  const [staging, setStaging] = useState(false);
   const [reading, setReading] = useState(false);
-  const [action, setAction] = useState<"save" | "preview" | "deploy" | null>(null);
+  const [firmwareGeneration, setFirmwareGeneration] = useState(0);
+  const [action, setAction] = useState<"deploy" | null>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [staged] = useState(() => new Map<string, LocalAsset>());
+  const previewDialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => { const files = staged; return () => { for (const item of files.values()) URL.revokeObjectURL(item.url); }; }, [staged]);
+  useEffect(() => { if (previewOpen) previewDialog.current?.showModal(); }, [previewOpen]);
+  useEffect(() => {
+    const used = referencedAssetIds(document);
+    for (const [id, item] of staged) {
+      if (!used.has(id) && !item.uploaded) { URL.revokeObjectURL(item.url); staged.delete(id); }
+    }
+  }, [document, staged]);
   const lock = useRef(false);
-  const busy = uploading || reading || action !== null;
+  const busy = staging || reading || action !== null;
   function readbackBusy(value: boolean) { lock.current = value; setReading(value); }
 
   useEffect(() => {
@@ -47,22 +61,27 @@ export default function SubmitForm({ initial }: { initial: SubmissionRecord }) {
     setDocument(change);
     setDirty(true);
     setMessage("");
-    setPreviewUrl(null);
+    setPreviewOpen(false);
   }
   function update<K extends keyof SubmissionDocument>(key: K, value: SubmissionDocument[K]) {
     edit(current => ({ ...current, [key]: value }));
   }
-  function asset(id: string | null) { return document.assets.find(item => item.id === id); }
-  function url(id: string) { return projectAssetUrl(document.id, id); }
+  function asset(id: string | null) { return (id ? staged.get(id) : undefined) ?? document.assets.find(item => item.id === id); }
+  function stage(file: File, kind: AssetKind, options?: FirmwareDepositOptions) {
+    const local = stageAsset(file, kind, options);
+    staged.set(local.id, local);
+    return local;
+  }
+  function url(id: string) { return staged.get(id)?.url ?? projectAssetUrl(document.id, id); }
 
-  async function upload(event: ChangeEvent<HTMLInputElement>, kind: Exclude<AssetKind, "firmware">, target: "gallery" | "models" | "block") {
+  function selectFiles(event: ChangeEvent<HTMLInputElement>, kind: Exclude<AssetKind, "firmware">, target: "gallery" | "models" | "block") {
     const input = event.currentTarget;
     const files = Array.from(input.files ?? []);
     if (lock.current || !files.length) { input.value = ""; return; }
     lock.current = true;
-    setUploading(true);
+    setStaging(true);
     setError("");
-    setMessage("กำลังอัปโหลด…");
+    setMessage("กำลังเตรียมไฟล์ในเครื่อง…");
     try {
       for (const file of files) {
         if ((kind === "image" && !/\.(jpe?g|png|webp)$/i.test(file.name)) ||
@@ -71,65 +90,52 @@ export default function SubmitForm({ initial }: { initial: SubmissionRecord }) {
           (kind === "document" && !/\.pdf$/i.test(file.name))) {
           throw new Error("ชนิดไฟล์ไม่รองรับ");
         }
-        const uploaded: SubmissionAsset = await uploadSubmissionAsset(document.id, file, kind);
+        const local = stage(file, kind);
         edit(current => {
-          const next = { ...current, assets: [...current.assets.filter(item => item.id !== uploaded.id), uploaded] };
-          if (target === "gallery") return { ...next, coverId: current.coverId ?? uploaded.id, galleryIds: [...new Set([...current.galleryIds, uploaded.id])] };
+          const next = { ...current };
+          if (target === "gallery") return { ...next, coverId: current.coverId ?? local.id, galleryIds: [...new Set([...current.galleryIds, local.id])] };
 
-          if (target === "models") return { ...next, modelIds: [...new Set([...current.modelIds, uploaded.id])] };
-          return { ...next, blocks: [...current.blocks, { id: crypto.randomUUID(), type: kind === "image" ? "image" : "file", assetId: uploaded.id }] };
+          if (target === "models") return { ...next, modelIds: [...new Set([...current.modelIds, local.id])] };
+          return { ...next, blocks: [...current.blocks, { id: crypto.randomUUID(), type: kind === "image" ? "image" : "file", assetId: local.id }] };
         });
       }
-      setMessage("อัปโหลดแล้ว · ยังไม่บันทึก");
+      setMessage("พร้อมอัปโหลดตอน Deploy");
     } catch (cause) {
       setMessage("");
-      setError(cause instanceof Error ? cause.message : "อัปโหลดไม่สำเร็จ ลองอีกครั้ง");
+      setError(cause instanceof Error ? cause.message : "เตรียมไฟล์ไม่สำเร็จ ลองอีกครั้ง");
     } finally {
       input.value = "";
       lock.current = false;
-      setUploading(false);
+      setStaging(false);
     }
   }
 
-  async function save(mode: "save" | "preview" | "deploy") {
+  async function deploy() {
     if (lock.current) return;
     lock.current = true;
-    // Open synchronously so a successful async save isn't blocked as a popup.
-    const preview = mode === "preview" ? window.open("about:blank", "_blank") : null;
-    if (preview) preview.opener = null;
-    setAction(mode);
-    setError("");
-    setMessage("กำลังบันทึก…");
-    setPreviewUrl(null);
+    setAction("deploy"); setError(""); setPreviewOpen(false);
     try {
-      const record: SubmissionRecord = await saveSubmission(document, mode === "deploy");
-      setDocument(record.document);
-      setStatus(record.status);
-      setDirty(false);
-      setMessage(mode === "deploy" ? "เผยแพร่แล้ว" : "บันทึกแล้ว");
-      if (mode !== "deploy") router.replace(`/submit?id=${encodeURIComponent(record.document.id)}`, { scroll: false });
-      if (mode === "preview") {
-        const href = `/projects/${encodeURIComponent(record.document.id)}?preview=1`;
-        setPreviewUrl(href);
-        if (preview) preview.location.href = href;
-      }
-      if (mode === "deploy") router.push(`/projects/${encodeURIComponent(record.document.id)}`);
+      const record = await deployStagedSubmission(document, staged, {
+        upload: uploadSubmissionAsset, save: saveSubmission,
+        progress: (completed, total, name) => setMessage(name ? `กำลังอัปโหลด ${completed + 1}/${total}: ${name}` : `อัปโหลดแล้ว ${completed}/${total} · กำลังเตรียมเผยแพร่…`),
+      });
+      setDocument(record.document); setStatus(record.status); setDirty(false);
+      for (const item of staged.values()) URL.revokeObjectURL(item.url);
+      staged.clear();
+      setMessage("เผยแพร่แล้ว");
+      router.push(`/projects/${encodeURIComponent(record.document.id)}`);
     } catch (cause) {
-      preview?.close();
-      setMessage("");
-      setError(cause instanceof Error ? cause.message : "บันทึกไม่สำเร็จ ลองอีกครั้ง");
-    } finally {
-      lock.current = false;
-      setAction(null);
-    }
+      setMessage("ยังไม่ยืนยันการเผยแพร่ · ข้อมูลยังอยู่ในหน้านี้ กด Deploy เพื่อลองใหม่ได้");
+      setError(cause instanceof Error ? cause.message : "Deploy ไม่สำเร็จ กรุณาลองใหม่");
+    } finally { lock.current = false; setAction(null); }
   }
 
   function filePicker(label: string, kind: Exclude<AssetKind, "firmware">, target: "gallery" | "models" | "block", multiple = false) {
-    return <label className="sf-upload">{label}<input aria-label={label} type="file" accept={accepts[kind]} multiple={multiple} disabled={busy} onChange={event => void upload(event, kind, target)} /></label>;
+    return <label className="sf-upload">{label}<input aria-label={label} type="file" accept={accepts[kind]} multiple={multiple} disabled={busy} onChange={event => selectFiles(event, kind, target)} /></label>;
   }
   function fileRow(id: string, remove: () => void) {
     const item = asset(id);
-    return <div className="sf-file" key={id}><a href={projectAssetUrl(document.id, id, true)}>{item?.name ?? "ไฟล์แนบ"}</a><button type="button" onClick={remove} aria-label={`ลบ ${item?.name ?? "ไฟล์แนบ"}`}>ลบ</button></div>;
+    return <div className="sf-file" key={id}><a href={url(id)}>{item?.name ?? "ไฟล์แนบ"}</a><button type="button" onClick={remove} aria-label={`ลบ ${item?.name ?? "ไฟล์แนบ"}`}>ลบ</button></div>;
   }
   function videoEditor(id: string, value: string, index: number) {
     const video = parseVideoUrl(value.trim());
@@ -150,7 +156,7 @@ export default function SubmitForm({ initial }: { initial: SubmissionRecord }) {
   const titleMax = Math.max(0, 100 - (highlight.length ? 3 + highlight.length : 0));
   const highlightMax = Math.max(0, 100 - document.title.length - 3);
   const gallery = [...new Set([...(document.coverId ? [document.coverId] : []), ...document.galleryIds])];
-  return <form className="submit-form" onSubmit={event => { event.preventDefault(); void save("save"); }}>
+  return <form className="submit-form" onSubmit={event => { event.preventDefault(); void deploy(); }}>
     <div className="sf-heading"><div><p className="sf-eyebrow">ELEPHANT MAKER</p><h1>แบ่งปันโปรเจกต์</h1></div><span className="sf-badge">{status === "published" ? "เผยแพร่แล้ว" : "ฉบับร่าง"}{dirty ? " · มีการแก้ไข" : ""}</span></div>
     <fieldset disabled={busy} className="sf-fields">
       <section className="sf-section" aria-labelledby="sf-hero"><header><span>01</span><h2 id="sf-hero">โปรเจกต์ของคุณ</h2></header>
@@ -160,10 +166,10 @@ export default function SubmitForm({ initial }: { initial: SubmissionRecord }) {
           {document.coverId && <p className="sf-hint">{asset(document.coverId)?.name} · เลือกภาพย่อเพื่อเปลี่ยนปก</p>}
         </div><div className="sf-details">
           <label>ชื่อโปรเจกต์<input maxLength={titleMax} aria-describedby="sf-share-count" value={document.title} onChange={event => update("title", event.target.value)} placeholder="คุณกำลังสร้างอะไร?" /></label>
-          <label>Highlight <small>บังคับเฉพาะ Deploy · ชื่อ + “ : ” + ไฮไลท์ รวมไม่เกิน 100</small><input maxLength={highlightMax} value={highlight} onChange={event => update("highlight", event.target.value)} placeholder="จุดเด่นของโปรเจกต์ในหนึ่งประโยค" aria-describedby="sf-share-count" /></label><small id="sf-share-count" aria-live="polite">ชื่อและไฮไลท์ {shareLength}/100</small>{shareLength > 100 && <p className="sf-error">ยัง Save ได้โดยไม่ตัดข้อความ แต่ต้องย่อชื่อและไฮไลท์ก่อน Deploy</p>}
+          <label>Highlight <small>บังคับเฉพาะ Deploy · ชื่อ + “ : ” + ไฮไลท์ รวมไม่เกิน 100</small><input maxLength={highlightMax} value={highlight} onChange={event => update("highlight", event.target.value)} placeholder="จุดเด่นของโปรเจกต์ในหนึ่งประโยค" aria-describedby="sf-share-count" /></label><small id="sf-share-count" aria-live="polite">ชื่อและไฮไลท์ {shareLength}/100</small>{shareLength > 100 && <p className="sf-error">ต้องย่อชื่อและไฮไลท์ก่อน Deploy</p>}
           <fieldset className="sf-tags"><legend>แท็ก <small>เลือกได้หลายแท็ก · อย่างน้อย 1 แท็กก่อน Deploy</small></legend>{[...new Set([...PROJECT_TAGS, ...document.tags])].map(tag => <label key={tag}><input type="checkbox" checked={document.tags.includes(tag)} onChange={() => update("tags", document.tags.includes(tag) ? document.tags.filter(value => value !== tag) : [...document.tags, tag])} />{tag}</label>)}</fieldset>
-          {document.firmwareId && fileRow(document.firmwareId, () => edit(current => ({ ...current, firmwareId: null, boardId: "" })))}
-          <FirmwareReadback disabled={busy} projectId={document.id} initialBoardId={document.boardId} onBusyChange={readbackBusy} onAttached={(uploaded, boardId) => edit(current => ({ ...current, assets: [...current.assets.filter(item => item.id !== uploaded.id), uploaded], firmwareId: uploaded.id, boardId }))} />
+          {document.firmwareId && fileRow(document.firmwareId, () => { edit(current => ({ ...current, firmwareId: null, boardId: "" })); setFirmwareGeneration(value => value + 1); })}
+          <FirmwareReadback key={firmwareGeneration} onPendingChange={() => setDirty(true)} disabled={busy} initialBoardId={document.boardId} onBusyChange={readbackBusy} onAttached={(file, boardId, options) => { const local = stage(file, "firmware", options); edit(current => ({ ...current, firmwareId: local.id, boardId })); }} />
           <div className="sf-asset-group"><h3>ไฟล์ 3D <small>ไม่บังคับ</small></h3><p className="sf-hint">.stl / .3mf / .zip</p>{document.modelIds.map(id => fileRow(id, () => update("modelIds", document.modelIds.filter(value => value !== id))))}{filePicker("＋ เพิ่มไฟล์ 3D", "model", "models", true)}</div>
         </div></div>
       </section>
@@ -177,11 +183,13 @@ export default function SubmitForm({ initial }: { initial: SubmissionRecord }) {
       </div>)}</div><button type="button" className="sf-add" onClick={() => update("materials", [...document.materials, { id: crypto.randomUUID(), name: "", quantity: 1, price: 0, url: "" }])}>＋ เพิ่มวัสดุ</button></section>
       <section className="sf-section" aria-labelledby="sf-content"><header><span>04</span><h2 id="sf-content">วิธีทำและรายละเอียด</h2><small>ไม่บังคับ</small></header><p className="sf-hint">เรียงข้อความ ภาพ วิดีโอ และ PDF ได้ตามต้องการ · ข้อความรองรับ Markdown</p>
         <div className="sf-blocks">{document.blocks.map((block, index) => <div className="sf-block" key={block.id}><div className="sf-block-toolbar"><span>{index + 1} · {block.type === "text" ? "ข้อความ" : block.type === "image" ? "ภาพ" : block.type === "video" ? "วิดีโอ" : "PDF"}</span><div><button type="button" disabled={index === 0} onClick={() => moveBlock(index, -1)} aria-label={`เลื่อนบล็อก ${index + 1} ขึ้น`}>↑</button><button type="button" disabled={index === document.blocks.length - 1} onClick={() => moveBlock(index, 1)} aria-label={`เลื่อนบล็อก ${index + 1} ลง`}>↓</button><button type="button" onClick={() => update("blocks", document.blocks.filter(item => item.id !== block.id))}>ลบ</button></div></div>
-          {block.type === "text" ? <textarea aria-label={`ข้อความบล็อก ${index + 1}`} rows={6} placeholder="เขียนขั้นตอน… (รองรับ Markdown)" value={block.text} onChange={event => update("blocks", document.blocks.map(item => item.id === block.id ? { ...block, text: event.target.value } : item))} /> : block.type === "video" ? videoEditor(block.id, block.url, index) : <div className="sf-block-attachment">{block.type === "image" && <img src={url(block.assetId)} alt={asset(block.assetId)?.name ?? "ภาพประกอบ"} />}<a href={projectAssetUrl(document.id, block.assetId, true)}>{asset(block.assetId)?.name ?? "ไฟล์แนบ"}</a></div>}
+          {block.type === "text" ? <textarea aria-label={`ข้อความบล็อก ${index + 1}`} rows={6} placeholder="เขียนขั้นตอน… (รองรับ Markdown)" value={block.text} onChange={event => update("blocks", document.blocks.map(item => item.id === block.id ? { ...block, text: event.target.value } : item))} /> : block.type === "video" ? videoEditor(block.id, block.url, index) : <div className="sf-block-attachment">{block.type === "image" && <img src={url(block.assetId)} alt={asset(block.assetId)?.name ?? "ภาพประกอบ"} />}<a href={url(block.assetId)}>{asset(block.assetId)?.name ?? "ไฟล์แนบ"}</a></div>}
         </div>)}</div><div className="sf-add-controls"><button className="sf-add" type="button" onClick={() => update("blocks", [...document.blocks, { id: crypto.randomUUID(), type: "text", text: "" }])}>＋ ข้อความ</button><button className="sf-add" type="button" onClick={() => update("blocks", [...document.blocks, { id: crypto.randomUUID(), type: "video", url: "" }])}>＋ วิดีโอ</button>{filePicker("＋ ภาพ", "image", "block", true)}{filePicker("＋ PDF", "document", "block", true)}</div>
       </section>
       <section className="sf-section" aria-labelledby="sf-contacts"><header><span>05</span><h2 id="sf-contacts">ช่องทางติดต่อ</h2><small>ไม่บังคับ</small></header><div className="sf-contacts">{document.contacts.map(contact => { const channel = channels.find(item => item.value === contact.channel)!; return <div className="sf-contact" key={contact.id}><span className="sf-contact-icon"><ContactIcon channel={contact.channel} /></span><label>{channel.label}<input type={contact.channel === "email" ? "email" : contact.channel === "phone" ? "tel" : "text"} value={contact.value} placeholder={contact.channel === "phone" ? "เบอร์โทรศัพท์" : "ชื่อผู้ใช้หรือลิงก์"} onChange={event => update("contacts", document.contacts.map(item => item.id === contact.id ? { ...item, value: event.target.value } : item))} /></label><button type="button" aria-label={`ลบ ${channel.label}`} onClick={() => update("contacts", document.contacts.filter(item => item.id !== contact.id))}>ลบ</button></div>; })}</div><div className="sf-add-controls">{channels.filter(channel => !document.contacts.some(item => item.channel === channel.value)).map(channel => <button className="sf-add" key={channel.value} type="button" onClick={() => edit(current => current.contacts.some(item => item.channel === channel.value) ? current : { ...current, contacts: [...current.contacts, { id: crypto.randomUUID(), channel: channel.value, value: "" }] })}><ContactIcon channel={channel.value} /> ＋ {channel.label}</button>)}</div></section>
     </fieldset>
-    <footer className="sf-actions"><div className="sf-feedback"><p role="status" aria-live="polite">{message || (dirty ? "ยังไม่ได้บันทึกการแก้ไข" : status === "published" ? "โปรเจกต์เผยแพร่อยู่" : "บันทึกเป็นฉบับร่างได้ทุกเมื่อ")}</p>{error && <p role="alert" className="sf-error">{error}</p>}{previewUrl && <a href={previewUrl} target="_blank" rel="noopener noreferrer">เปิดตัวอย่างที่บันทึกแล้ว ↗</a>}</div><div className="sf-action-buttons"><button type="submit" disabled={busy}>{action === "save" ? "Saving…" : "Save"}</button><button type="button" disabled={busy} onClick={() => void save("preview")}>Preview</button><button className="sf-primary" type="button" disabled={busy} onClick={() => void save("deploy")}>{action === "deploy" ? "Deploying…" : "Deploy"}</button></div></footer>
+    <p className="sf-hint">ไฟล์ใหม่อยู่ในหน่วยความจำเครื่องเท่านั้น พร้อมอัปโหลดตอน Deploy · ปิดหรือรีโหลดหน้าจะสูญเสียไฟล์และการแก้ไขที่ยังไม่ Deploy</p>
+    <footer className="sf-actions"><div className="sf-feedback"><p role="status" aria-live="polite">{message || (dirty ? "พร้อมอัปโหลดตอน Deploy" : status === "published" ? "โปรเจกต์เผยแพร่อยู่" : "ยังไม่ได้ Deploy")}</p>{error && <p role="alert" className="sf-error">{error}</p>}</div><div className="sf-action-buttons"><button type="button" disabled={busy} onClick={() => setPreviewOpen(true)}>Preview</button><button className="sf-primary" type="submit" disabled={busy}>{action === "deploy" ? "Deploying…" : "Deploy"}</button></div></footer>
+    {previewOpen && <dialog ref={previewDialog} className="sf-preview" aria-label="ตัวอย่างโปรเจกต์ที่ยังไม่ Deploy" onClose={() => setPreviewOpen(false)}><button type="button" autoFocus onClick={() => { previewDialog.current?.close(); setPreviewOpen(false); }}>ปิด Preview</button><p className="sf-hint">ตัวอย่างในเครื่อง · ไม่บันทึกหรืออัปโหลด · ยังไม่ได้เผยแพร่การแก้ไขนี้</p><article><h1>{document.title || "โปรเจกต์ยังไม่มีชื่อ"}</h1><p>{document.highlight}</p><p>{document.tags.join(" · ")}</p>{gallery.map(id => <img key={id} src={url(id)} alt={asset(id)?.name ?? "ภาพโปรเจกต์"} />)}<p style={{ whiteSpace: "pre-wrap" }}>{document.summary}</p><h2>วัสดุและอุปกรณ์</h2><ul>{document.materials.map(item => <li key={item.id}>{item.name} · {item.quantity} · {item.price} บาท {item.url && <a href={item.url} target="_blank" rel="noopener noreferrer">ลิงก์</a>}</li>)}</ul><ProjectDocument projectId={document.id} document={document} resolveAsset={id => { const item = asset(id); return item ? { name: item.name, kind: item.kind, url: url(id) } : undefined; }} /><h2>ไฟล์แนบ</h2>{[document.firmwareId, ...document.modelIds].filter((id): id is string => !!id).map(id => <p key={id}><a href={url(id)} download={asset(id)?.name}>{asset(id)?.name}</a></p>)}<h2>ช่องทางติดต่อ</h2>{document.contacts.map(item => <p key={item.id}>{item.channel}: {item.value}</p>)}</article></dialog>}
   </form>;
 }

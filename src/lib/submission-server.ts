@@ -133,7 +133,9 @@ export async function prepareAssetUpload(projectId: string, input: Record<string
   await ensureOwnedProject(supabase, user.id, projectId);
   const { count, error: countError } = await supabase.from("files").select("id", { count: "exact", head: true }).eq("project_id", projectId);
   if (countError || (count ?? 0) >= 100) throw new SubmissionError("จำนวนไฟล์ถึงขีดจำกัดของผลงานนี้", 400);
-  const id = crypto.randomUUID();
+  if (input.id !== undefined && !isProjectId(input.id)) throw new SubmissionError("ข้อมูลไฟล์ไม่ถูกต้อง");
+  // Retry may renew a capability for the same immutable, owner-scoped object only.
+  const id = input.id === undefined ? crypto.randomUUID() : input.id as string;
   const path = `${user.id}/${projectId}/${id}.${spec.extension}`;
   const { data, error } = await supabase.storage.from(ASSET_BUCKET).createSignedUploadUrl(path, { upsert: false });
   if (error || !data) throw new SubmissionError("เตรียมอัปโหลดไม่สำเร็จ", 503);
