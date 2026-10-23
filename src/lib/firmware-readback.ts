@@ -1,3 +1,95 @@
+import type { ESPLoader } from "esptool-js";
+
+type ReadPhase = "connect" | "detect" | "read-command" | "read-data" | "read-digest" | "verify-md5" | "close";
+type ReadMetadata = { phase: ReadPhase; attempt: number; requestedBaud: number; actualBaud: number; address: number; size: number; received: number; packetLength: number; ackBytes: number; bufferBytes: number; timeoutMs: number; stub: boolean };
+
+export function safeReadbackError(error: unknown): string {
+  // Never include arbitrary SDK messages: they can contain packet hex or device data.
+  const message = error instanceof Error ? error.message : "";
+  if (/timeout|stream stopped|No serial data/i.test(message)) return "timeout";
+  if (/digest mismatch|ข้อมูลที่อ่านไม่ตรง/i.test(message)) return "digest-mismatch";
+  if (/packet length/i.test(message)) return "invalid-packet-length";
+  if (/digest length/i.test(message)) return "invalid-digest-length";
+  if (/stub required/i.test(message)) return "stub-required";
+  if (error instanceof Error && error.name === "NotFoundError") return "port-not-selected";
+  if (error instanceof Error && error.name === "NetworkError") return "serial-network-error";
+  return "read-failed";
+}
+
+export function createReadbackDiagnostics(now: () => number = () => performance.now()) {
+  const started = now();
+  let state: ReadMetadata = { phase: "connect", attempt: 0, requestedBaud: 0, actualBaud: 0, address: 0, size: 0, received: 0, packetLength: 0, ackBytes: 0, bufferBytes: 0, timeoutMs: 0, stub: false };
+  const events: object[] = [];
+  const failures: object[] = [];
+  function record(error?: string) {
+    const event = { ...state, elapsedMs: Math.round(now() - started), ...(error ? { error } : {}) };
+    events.push(event);
+    if (error) { failures.push(event); if (failures.length > 12) failures.shift(); }
+    if (events.length > 256) events.shift();
+  }
+  return {
+    update(metadata: Partial<ReadMetadata>) {
+      const boundary = metadata.phase !== undefined && metadata.phase !== state.phase || metadata.address !== undefined && metadata.address !== state.address || metadata.attempt !== undefined && metadata.attempt !== state.attempt;
+      state = { ...state, ...metadata };
+      if (boundary) record();
+    },
+    failure(error: unknown, phase?: ReadPhase) {
+      const previous = state;
+      if (phase) state = { ...state, phase };
+      record(safeReadbackError(error));
+      state = previous;
+    },
+    snapshot: () => ({ ...state }),
+    text: () => JSON.stringify({ version: 1, failures, events }, null, 2),
+  };
+}
+export type ReadbackDiagnostics = ReturnType<typeof createReadbackDiagnostics>;
+
+// Self-authored implementation of the official stub READ_FLASH protocol:
+// https://docs.espressif.com/projects/esptool/en/latest/esp32/advanced-topics/serial-protocol.html#reading-flash
+// SDK public APIs handle command framing and SLIP; no SDK/Python implementation is copied.
+export async function readFlashWithDigest(
+  loader: Pick<ESPLoader, "IS_STUB" | "checkCommand" | "transport">,
+  address: number,
+  size: number,
+  md5: (bytes: Uint8Array) => string,
+  progress: (packet: Uint8Array, done: number, total: number) => void,
+  diagnostics?: ReadbackDiagnostics,
+): Promise<Uint8Array> {
+  if (!loader.IS_STUB) throw new Error("stub required");
+  if (!Number.isSafeInteger(address) || address < 0 || !Number.isSafeInteger(size) || size <= 0 || size > 65536 || address + size > 0x100000000) throw new Error("invalid read range");
+  const packetSize = 4096;
+  const timeoutMs = 100000; // Preserve the installed SDK's data-read timeout.
+  const request = new Uint8Array(16);
+  const fields = new DataView(request.buffer);
+  [address, size, packetSize, 1024].forEach((value, index) => fields.setUint32(index * 4, value, true));
+  diagnostics?.update({ phase: "read-command", address, size, received: 0, ackBytes: 0, packetLength: 0, timeoutMs: 3000 });
+  const result = await loader.checkCommand("read flash", 0xd2, request);
+  if (result !== 0) throw new Error("read command rejected");
+  const bytes = new Uint8Array(size);
+  let received = 0;
+  while (received < size) {
+    diagnostics?.update({ phase: "read-data", received, timeoutMs, bufferBytes: loader.transport.inWaiting() });
+    const packet = await loader.transport.read(timeoutMs);
+    diagnostics?.update({ packetLength: packet.length });
+    if (packet.length !== Math.min(packetSize, size - received)) throw new Error("invalid packet length");
+    bytes.set(packet, received);
+    received += packet.length;
+    const ack = new Uint8Array(4);
+    new DataView(ack.buffer).setUint32(0, received, true);
+    await loader.transport.write(ack);
+    diagnostics?.update({ received, ackBytes: received });
+    progress(packet, received, size);
+  }
+  diagnostics?.update({ phase: "read-digest", received, bufferBytes: loader.transport.inWaiting() });
+  const digest = await loader.transport.read(timeoutMs);
+  diagnostics?.update({ packetLength: digest.length });
+  if (digest.length !== 16) throw new Error("invalid digest length");
+  const expected = Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("");
+  if (md5(bytes).toLowerCase() !== expected) throw new Error("digest mismatch");
+  return bytes;
+}
+
 export interface ReadbackLoader {
   chip: { CHIP_NAME: string } | null;
   main(): Promise<unknown>;
@@ -6,8 +98,38 @@ export interface ReadbackLoader {
   flashMd5sum(address: number, size: number): Promise<string>;
 }
 
-export async function readFirmwareBackup(loader: ReadbackLoader, md5: (bytes: Uint8Array) => string, progress: (percent: number) => void) {
+export async function readFirmwareBackupWithFallback(
+  connect: (baud: number) => Promise<{ loader: ReadbackLoader; close: () => Promise<void> }>,
+  md5: (bytes: Uint8Array) => string,
+  progress: (percent: number) => void,
+  retry: (baud: number) => void,
+  diagnostics?: ReadbackDiagnostics,
+) {
+  for (const [index, baud] of [921600, 460800, 115200].entries()) {
+    let session: Awaited<ReturnType<typeof connect>> | undefined;
+    diagnostics?.update({ phase: "connect", attempt: index + 1, requestedBaud: baud, actualBaud: 0, address: 0, size: 0, received: 0, ackBytes: 0, packetLength: 0, bufferBytes: 0, timeoutMs: 0, stub: false });
+    retry(baud);
+    progress(0);
+    try {
+      session = await connect(baud);
+      return await readFirmwareBackup(session.loader, md5, progress, diagnostics);
+    } catch (error) {
+      diagnostics?.failure(error);
+      if (baud === 115200) throw error;
+    } finally {
+      if (session) {
+        // Cleanup must not replace the primary failure or discard a verified backup.
+        try { await session.close(); }
+        catch (error) { diagnostics?.failure(error, "close"); }
+      }
+    }
+  }
+  throw new Error("อ่าน flash ไม่สำเร็จ");
+}
+
+export async function readFirmwareBackup(loader: ReadbackLoader, md5: (bytes: Uint8Array) => string, progress: (percent: number) => void, diagnostics?: ReadbackDiagnostics) {
   await loader.main();
+  diagnostics?.update({ phase: "detect" });
   const chip = loader.chip?.CHIP_NAME;
   if (chip !== "ESP32" && chip !== "ESP32-C3") throw new Error("รองรับการสำรองเฉพาะ ESP32 และ ESP32-C3");
   const size = await loader.detectFlashSize();
@@ -15,8 +137,16 @@ export async function readFirmwareBackup(loader: ReadbackLoader, md5: (bytes: Ui
   const flashBytes = size ? sizes[size] : undefined;
   if (!flashBytes) throw new Error("ตรวจขนาด flash ไม่สำเร็จ จะไม่เดาขนาดแทนอุปกรณ์");
   if (flashBytes !== 4194304) throw new Error("รองรับเฉพาะโปรไฟล์ C3 SuperMini / CYD ขนาด flash 4MB");
-  const bytes = await loader.readFlash(0, flashBytes, (_packet, done, total) => progress(Math.floor(done / total * 100)));
-  if (bytes.length !== flashBytes) throw new Error("อ่าน flash ไม่ครบ กรุณาลองใหม่");
+  // Keep transactions bounded; never reuse data from a failed attempt.
+  const bytes = new Uint8Array(flashBytes);
+  for (let address = 0; address < flashBytes; address += 65536) {
+    const size = Math.min(65536, flashBytes - address);
+    diagnostics?.update({ phase: "read-command", address, size, received: 0 });
+    const chunk = await loader.readFlash(address, size, (_packet, done) => progress(Math.floor((address + Math.min(done, size)) / flashBytes * 100)));
+    if (chunk.length !== size) throw new Error("อ่าน flash ไม่ครบ กรุณาลองใหม่");
+    bytes.set(chunk, address);
+  }
+  diagnostics?.update({ phase: "verify-md5", address: 0, size: flashBytes, received: flashBytes, timeoutMs: Math.max(3000, 8000 * flashBytes / 1000000) });
   const expected = await loader.flashMd5sum(0, flashBytes);
   if (md5(bytes).toLowerCase() !== expected.toLowerCase()) throw new Error("ข้อมูลที่อ่านไม่ตรงกับ flash กรุณาลองใหม่");
   return { bytes, chip, flashBytes, boardId: chip === "ESP32" ? "esp32-cyd" as const : "esp32-c3-supermini" as const, boardIdentityVerified: false as const };

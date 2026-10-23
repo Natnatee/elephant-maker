@@ -175,7 +175,7 @@ test("OTA0 provisioning accepts erased, absent and partially present otadata", (
   assert.equal(validate(bytes).applicationKind, "ota_0");
   assert.equal(validate(bytes).applicationOffset, 0x10000);
   bytes[0x9000] = 0;
-  assert.throws(() => validate(bytes), /otadata.*boot_app0/);
+  assert.throws(() => validate(bytes), /otadata.*ไม่มี CRC/);
   bytes[0x9000] = 0xff;
   entry(bytes, 0, 1, 0, 0x220000, 0x2000);
   assert.equal(validate(bytes).applicationKind, "ota_0");
@@ -184,7 +184,7 @@ test("OTA0 provisioning accepts erased, absent and partially present otadata", (
   partial.set(bytes);
   assert.equal(validate(partial).applicationKind, "ota_0");
   partial[0x110000] = 0;
-  assert.throws(() => validate(partial), /otadata.*boot_app0/);
+  assert.throws(() => validate(partial), /otadata ไม่ครบ/);
   entry(bytes, 3, 1, 0, 0x230000, 0x2000);
   assert.throws(() => validate(bytes), /otadata partition ซ้ำ/);
 });

@@ -1,41 +1,76 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { launch, transient, fixture } from './simple-flash-harness.mjs';
 
 const build = await transient('esbuild').build({
-  stdin: { contents: `import React from 'react'; import {createRoot} from 'react-dom/client'; import Firmware from './src/components/firmware-readback'; createRoot(document.getElementById('root')).render(<Firmware disabled={false} projectId="draft" initialBoardId="" onBusyChange={()=>{}} onAttached={(asset,boardId)=>{window.attached={asset,boardId}}}/>);`, resolveDir: process.cwd(), loader: 'tsx' },
+  stdin: { contents: `import React from 'react'; import {createRoot} from 'react-dom/client'; import Firmware from './src/components/firmware-readback'; createRoot(document.getElementById('root')).render(<Firmware disabled={false} projectId="draft" initialBoardId="" onBusyChange={()=>{}} onAttached={()=>{window.attached=(window.attached||0)+1}}/>);`, resolveDir: process.cwd(), loader: 'tsx' },
   bundle: true, write: false, platform: 'browser', format: 'iife', jsx: 'automatic', alias: { '@': path.resolve('src') },
-  plugins: [{ name: 'mock-upload-only', setup(build) {
+  plugins: [{ name: 'synthetic-only', setup(build) {
+    build.onResolve({ filter: /^esptool-js$/ }, () => ({ path: 'serial', namespace: 'mock' }));
+    build.onLoad({ filter: /^serial$/, namespace: 'mock' }, () => ({ contents: `export class Transport {async disconnect(){} inWaiting(){return 0}async write(){}async read(){if(!window.resume)await new Promise(r=>window.resume=r);if(this.pos<this.end){const b=new Uint8Array(window.bytes.slice(this.pos,this.pos+4096));this.pos+=4096;return b}return new Uint8Array(window.digests[this.start])}} export class ESPLoader {IS_STUB=true;constructor(o){this.transport=o.transport;o.transport.baudrate=o.baudrate}chip={CHIP_NAME:'ESP32-C3'};async main(){} async detectFlashSize(){return '4MB'}async checkCommand(n,c,r){const v=new DataView(r.buffer);this.transport.start=v.getUint32(0,true);this.transport.pos=this.transport.start;this.transport.end=this.transport.start+v.getUint32(4,true);return 0}async flashMd5sum(){return window.md5}}` }));
     build.onResolve({ filter: /submission-client$/ }, () => ({ path: 'upload', namespace: 'mock' }));
-    build.onLoad({ filter: /.*/, namespace: 'mock' }, () => ({ contents: `export async function uploadSubmissionAsset(projectId,file,kind,options){window.uploads.push({projectId,name:file.name,kind,options});return {id:'synthetic',name:file.name};}` }));
+    build.onLoad({ filter: /^upload$/, namespace: 'mock' }, () => ({ contents: `export async function uploadSubmissionAsset(id,file,kind,options){window.uploads.push({name:file.name,size:file.size,options});if(window.fail)throw Error('synthetic upload failure');return {id:'synthetic',name:file.name}}` }));
   } }],
 });
 const browser = await launch();
+const full = Buffer.alloc(4194304, 0xff); fixture().copy(full);
 try {
-  const page = await browser.newPage();
-  await page.route('http://localhost:4179/**', route => route.fulfill({ contentType: 'text/html', body: '<div id="root"></div>' }));
-  await page.goto('http://localhost:4179/');
-  await page.evaluate(() => { window.uploads = []; });
-  await page.addScriptTag({ content: build.outputFiles[0].text });
-  await page.getByRole('button', { name: 'อัปโหลด .bin', exact: true }).click();
-  const picker = page.getByLabel('เลือกไฟล์ firmware .bin', { exact: true });
-  assert.equal(await picker.isDisabled(), true);
-  await page.getByRole('button', { name: /ESP32-C3 SuperMini/ }).click();
-  const full = Buffer.alloc(4194304, 0xff); fixture().copy(full);
-  await picker.setInputFiles({ name: 'synthetic-backup.bin', mimeType: 'application/octet-stream', buffer: full });
-  const attach = page.getByRole('button', { name: 'แนบ firmware กับฉบับร่าง', exact: true });
-  await attach.waitFor();
-  assert.equal(await attach.isDisabled(), true);
-  assert.equal(await page.evaluate(() => window.uploads.length), 0);
-  await page.getByRole('checkbox', { name: /ฉันตรวจข้อมูลลับแล้ว/ }).check();
-  await attach.click();
-  await page.getByRole('status').filter({ hasText: 'แนบ firmware แล้ว' }).waitFor();
-  assert.deepEqual(await page.evaluate(() => window.uploads[0].options), { boardId: 'esp32-c3-supermini', sensitiveDataConsent: true });
-  assert.equal(await page.evaluate(() => window.attached.boardId), 'esp32-c3-supermini');
-  await page.getByRole('button', { name: /ESP32-CYD/ }).click();
-  await picker.setInputFiles({ name: 'wrong-chip.bin', mimeType: 'application/octet-stream', buffer: fixture() });
-  await page.getByRole('status').filter({ hasText: 'ไม่ตรง' }).waitFor();
-  assert.equal(await page.evaluate(() => window.uploads.length), 1);
-  assert.equal(await attach.count(), 0);
-  console.log('PASS synthetic full backup: local staging, explicit consent, attach callback, board mismatch before upload; no hardware or remote assets');
+  async function setup() {
+    const page = await browser.newPage();
+    await page.route('http://localhost:4179/**', r => r.fulfill({ contentType: 'text/html', body: '<div id="root"></div>' }));
+    await page.goto('http://localhost:4179/');
+    const digests={}; for(let a=0;a<full.length;a+=65536)digests[a]=[...createHash('md5').update(full.subarray(a,a+65536)).digest()];
+    await page.evaluate(({ bytes, md5, digests }) => {
+      window.bytes=bytes; window.md5=md5; window.digests=digests; window.uploads=[];
+      Object.defineProperty(navigator,'serial',{configurable:true,value:{requestPort(){window.active=navigator.userActivation.isActive;window.requests=(window.requests||0)+1;return Promise.resolve({})}}});
+    }, { bytes:[...full],md5:createHash('md5').update(full).digest('hex'),digests });
+    await page.addScriptTag({content:build.outputFiles[0].text});
+    await page.getByRole('button',{name:/ESP32-C3 SuperMini/}).click();
+    return page;
+  }
+  const page=await setup();
+  await page.clock.install();
+  const action=page.getByRole('button',{name:'อัปโหลดเฟิร์มแวร์',exact:true});
+  assert.equal(await page.getByRole('checkbox').count(),0);
+  await action.click();
+  await page.waitForFunction(()=>!!window.resume);
+  assert.equal(await action.isDisabled(),true);
+  assert.equal(await page.evaluate(()=>window.active),true);
+  await page.clock.runFor(3000);
+  assert.match(await page.locator('.sf-read-progress').innerText(),/ใช้เวลา 00:03/);
+  await page.evaluate(()=>window.resume());
+  await page.getByRole('status').filter({hasText:'อัปโหลดเฟิร์มแวร์แล้ว'}).waitFor();
+  assert.equal(await page.evaluate(()=>window.uploads.length),1);
+  assert.equal(await page.evaluate(()=>window.requests),1);
+  assert.equal(await page.evaluate(()=>window.attached),1);
+  assert.equal(await page.evaluate(()=>window.uploads[0].size),fixture().length);
+  assert.deepEqual(await page.evaluate(()=>window.uploads[0].options),{boardId:'esp32-c3-supermini',sensitiveDataConsent:true});
+  assert.equal(await action.count(),0);
+  const summary=await page.locator('.sf-read-progress').innerText();
+  await page.clock.runFor(5000);
+  assert.equal(await page.locator('.sf-read-progress').innerText(),summary);
+  for(const mode of ['full','invalid','failure','merged']) {
+    const bin=await setup();
+    await bin.getByRole('button',{name:'อัปโหลด .bin',exact:true}).click();
+    const bytes=mode==='full'?full:mode==='invalid'?Buffer.alloc(4194304):fixture();
+    await bin.getByLabel('เลือกไฟล์ firmware .bin',{exact:true}).setInputFiles({name:'synthetic.bin',mimeType:'application/octet-stream',buffer:bytes});
+    assert.equal(await bin.evaluate(()=>window.uploads.length),0);
+    if(mode==='failure')await bin.evaluate(()=>window.fail=true);
+    await bin.getByRole('button',{name:'อัปโหลดเฟิร์มแวร์',exact:true}).click();
+    if(mode==='invalid'||mode==='failure') {
+      await bin.waitForFunction(()=>document.querySelector('[role=status]').textContent.length>0&&!document.querySelector('.sf-primary').disabled);
+      assert.equal(await bin.evaluate(()=>window.attached||0),0);
+      assert.equal(await bin.getByText('อัปโหลดเฟิร์มแวร์แล้ว',{exact:true}).count(),0);
+      if(mode==='invalid')assert.equal(await bin.evaluate(()=>window.uploads.length),0);
+      else await bin.getByRole('status').filter({hasText:'synthetic upload failure'}).waitFor();
+    } else {
+      await bin.getByRole('status').filter({hasText:'อัปโหลดเฟิร์มแวร์แล้ว'}).waitFor();
+      assert.equal(await bin.evaluate(()=>window.uploads.length),1);
+      assert.equal(await bin.evaluate(()=>window.uploads[0].size),fixture().length);
+      assert.equal(await bin.evaluate(()=>window.uploads[0].name),mode==='full'?'synthetic-publish.bin':'synthetic.bin');
+    }
+    await bin.close();
+  }
+  console.log('PASS USB single gesture automatic conversion/upload; BIN staged/full/merged; invalid and upload failure without success; no duplicates; timer stopped. Synthetic only.');
 } finally { await browser.close(); }

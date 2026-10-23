@@ -16,7 +16,7 @@ function load(name) {
   return testModule.exports;
 }
 const { validateTestFlashPackage: validate } = load("test-flash-package");
-const { prepareFirmwareDeposit } = load("firmware-deposit");
+const { prepareFirmwareDeposit, exportFirmwareForDeposit } = load("firmware-deposit");
 const { assertDeviceSecurity, installFlashPackage, verifyPackageIntegrity } = load("test-flash-device");
 function image(bytes, offset, chip, hash = true) {
   bytes.fill(0, offset, offset + 48);
@@ -45,7 +45,7 @@ function fixture(chip = "ESP32", full = false) {
   entry(2, 0, 0x10, 0x10000, 0x100000);
   entry(3, 0, 0x11, 0x110000, 0x100000);
   image(bytes, 0x10000, chip);
-  if (full) { bytes.fill(0x42, 0x9000, 0xc000); bytes.fill(0x27, 0xc000, 0xe000); }
+  if (full) { bytes.fill(0x42, 0x9000, 0xc000); bytes.fill(0xff, 0xc000, 0xe000); }
   return bytes;
 }
 for (const chip of ["ESP32", "ESP32-C3"]) for (const full of [false, true]) test(`${chip}: ${full ? "full backup" : "merged"} validates and writes only safe sparse ranges`, async () => {
@@ -90,6 +90,62 @@ test("classic security checks read-only eFuses and never fall back to unsupporte
 
 test("install rejects connected chip mismatch before any destructive command", async () => {
   await assert.rejects(installFlashPackage({ loader: { chip: { CHIP_NAME: "ESP32-C3" }, writeFlash: () => assert.fail("must not write") }, revision: 300, flashBytes: 4194304 }, fixture(), () => {}), /ชิป/);
+});
+
+function ota(bytes, sequence, state = 2, sector = 0) {
+  const offset = 0xc000 + sector * 0x1000;
+  const view = new DataView(bytes.buffer);
+  view.setUint32(offset, sequence, true);
+  view.setUint32(offset + 24, state, true);
+  view.setUint32(offset + 28, load("test-flash-package").otaSequenceCrc(sequence), true);
+}
+test("ESP OTA CRC matches independent known ROM CRC vector", () => {
+  assert.equal(load("test-flash-package").otaSequenceCrc(1), 0x4743989a);
+});
+for (const chip of ["ESP32", "ESP32-C3"]) test(`${chip}: export selects latest CRC-valid OTA1, strips private data and installs selection`, async () => {
+  const bytes = fixture(chip, true);
+  image(bytes, 0x110000, chip);
+  ota(bytes, 1); ota(bytes, 2, 2, 1);
+  assert.throws(() => validate(bytes), /หลาย application/);
+  const before = bytes.slice();
+  const exported = await exportFirmwareForDeposit(bytes, { boardId: chip === "ESP32" ? "esp32-cyd" : "esp32-c3-supermini" });
+  const info = validate(exported.bytes);
+  assert.equal(info.applicationOffset, 0x110000);
+  assert.ok(exported.bytes.subarray(0x9000, 0xc000).every(b => b === 0xff));
+  assert.ok(exported.bytes.subarray(0x10000, 0x110000).every(b => b === 0xff));
+  assert.deepEqual(bytes, before);
+  await verifyPackageIntegrity(exported.bytes, info);
+  let written;
+  await installFlashPackage({ loader: { chip: { CHIP_NAME: chip }, readReg: async () => 0, getSecurityInfo: async () => ({ chipId: 5, parsedFlags: {}, flashCryptCnt: 0 }), writeFlash: async options => { written = options; } }, revision: 300, flashBytes: 4194304 }, exported.bytes, () => {});
+  assert.equal(new DataView(written.fileArray.find(r => r.address === 0xc000).data.buffer).getUint32(0, true), 2);
+  assert.ok(!written.fileArray.some(r => r.address === 0x10000 || r.address === 0x9000));
+});
+test("OTA invalid CRC, invalid/aborted state, ties, rollover and rollback uncertainty fail safely", () => {
+  for (const state of [3, 4]) {
+    const bytes = fixture("ESP32", true); ota(bytes, 1); ota(bytes, 2, state, 1);
+    assert.equal(validate(bytes).applicationOffset, 0x10000);
+  }
+  for (const state of [0, 1, 7]) {
+    const bytes = fixture("ESP32", true); ota(bytes, 1, state);
+    assert.throws(() => validate(bytes), /state ไม่ชัดเจน/);
+  }
+  const bytes = fixture("ESP32", true); ota(bytes, 1); ota(bytes, 2, 2, 1); bytes[0xd01c] ^= 1;
+  assert.equal(validate(bytes).applicationOffset, 0x10000);
+  image(bytes, 0x110000, "ESP32");
+  ota(bytes, 0xfffffffe); ota(bytes, 1, 2, 1);
+  assert.equal(validate(bytes, true).applicationOffset, 0x110000); // IDF numeric MAX, not serial-number rollover ordering.
+  bytes.fill(0xff, 0x110000, 0x210000);
+  ota(bytes, 1); ota(bytes, 1, 2, 1);
+  assert.equal(validate(bytes).applicationOffset, 0x10000);
+  bytes.fill(0x27, 0xc000, 0xe000);
+  assert.throws(() => validate(bytes), /ไม่เดา active/);
+});
+test("factory fallback for invalid OTA and rejection of selected corrupt image", async () => {
+  const bytes = fixture("ESP32", true); bytes[0x8043] = 0;
+  bytes.fill(0x27, 0xc000, 0xe000);
+  assert.equal(validate(bytes).applicationKind, "factory");
+  const otaBytes = fixture("ESP32", true); ota(otaBytes, 2);
+  await assert.rejects(exportFirmwareForDeposit(otaBytes, { boardId: "esp32-cyd" }), /magic/);
 });
 
 test("Deno structural validation copy stays byte-identical", () => {

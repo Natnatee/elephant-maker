@@ -1,5 +1,5 @@
 export type TestFlashWriteRange = {
-  kind: "bootloader" | "partition-table" | "application" | "otadata-reset";
+  kind: "bootloader" | "partition-table" | "application" | "otadata-reset" | "otadata";
   offset: number;
   byteLength: number;
 };
@@ -9,10 +9,20 @@ export type TestFlashPackage = {
   flashBytes: number;
   flashSizeLabel: "1MB" | "2MB" | "4MB" | "8MB" | "16MB";
   applicationOffset: number;
-  applicationKind: "factory" | "ota_0";
+  applicationKind: "factory" | "ota_0" | "ota";
   byteLength: number;
   chip: "ESP32-C3" | "ESP32";
 };
+
+/** ESP-IDF bootloader_common_ota_select_crc: esp_rom_crc32_le(UINT32_MAX, seq, 4). */
+export function otaSequenceCrc(sequence: number): number {
+  let crc = 0;
+  for (let i = 0; i < 4; i++) {
+    crc ^= (sequence >>> (i * 8)) & 0xff;
+    for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+  }
+  return (~crc) >>> 0;
+}
 
 const TABLE = 0x8000;
 const TABLE_END = TABLE + 0xc00;
@@ -20,11 +30,11 @@ const MAX_BYTES = 16 * 1024 * 1024;
 const LABELS = ["1MB", "2MB", "4MB", "8MB", "16MB"] as const;
 
 /**
- * Standard sector-scoped overwrite. OTA metadata is intentionally reset so the
- * bootloader selects factory/ota_0 instead of a stale OTA selection.
+ * Sparse provisioning: reset OTA metadata for default app, or retain validated
+ * selection metadata when a non-default OTA slot is required. Never guess an app.
  * Checks structure and ESP XOR checksum, not partition MD5, app SHA256 or signatures.
  */
-export function validateTestFlashPackage(bytes: Uint8Array): TestFlashPackage {
+export function validateTestFlashPackage(bytes: Uint8Array, inspectBackup = false): TestFlashPackage {
   const fail = (message: string): never => {
     throw new Error(message);
   };
@@ -84,6 +94,7 @@ export function validateTestFlashPackage(bytes: Uint8Array): TestFlashPackage {
   let factory: Application | undefined;
   let ota0: Application | undefined;
   let otadataCount = 0;
+  let otaRange: TestFlashWriteRange | undefined;
   const erased = (offset: number, end: number) =>
     bytes
       .subarray(offset, Math.min(end, bytes.length))
@@ -132,11 +143,9 @@ export function validateTestFlashPackage(bytes: Uint8Array): TestFlashPackage {
     if (type === 1 && subtype === 0) {
       if (++otadataCount > 1)
         fail("พบ otadata partition ซ้ำ ไม่รองรับมากกว่าหนึ่ง partition");
-      if (bytes.length !== flashBytes && !erased(offset, end))
-        fail(
-          "otadata ต้องเป็น FF ทั้งหมด: กรุณา merge bootloader+partitions+firmware ใหม่โดยไม่ใส่ boot_app0 / otadata",
-        );
-      writeRanges.push({ kind: "otadata-reset", offset, byteLength: size });
+      if (size < 0x2000) fail("otadata ต้องมีอย่างน้อยสอง sectors");
+      otaRange = { kind: "otadata-reset", offset, byteLength: size };
+      writeRanges.push(otaRange);
     }
     if (type === 0) {
       const app = { offset, end, subtype };
@@ -152,13 +161,37 @@ export function validateTestFlashPackage(bytes: Uint8Array): TestFlashPackage {
     }
   }
   if (!terminated) fail("partition table ไม่มี terminator ภายใน 0xc00 bytes");
-  const selected = factory ?? ota0;
+  const slots = applications.filter(app => app.subtype >= 0x10 && app.subtype <= 0x1f).sort((a, b) => a.subtype - b.subtype);
+
+  let selected = factory ?? ota0;
+  if (otaRange && !erased(otaRange.offset, otaRange.offset + otaRange.byteLength)) {
+    if (otaRange.offset + 0x1020 > bytes.length) fail("otadata ไม่ครบ");
+    const records = [0, 0x1000].map(delta => {
+      const offset = otaRange!.offset + delta;
+      const seq = view.getUint32(offset, true);
+      const state = view.getUint32(offset + 24, true);
+      return { seq, state, valid: seq !== 0xffffffff && state !== 3 && state !== 4 && view.getUint32(offset + 28, true) === otaSequenceCrc(seq) };
+    });
+    // NEW / PENDING_VERIFY depend on bootloader rollback configuration, unavailable in a dump.
+    if (records.some(r => r.valid && (r.state === 0 || r.state === 1 || ![2, 0xffffffff].includes(r.state))))
+      fail("OTA state ไม่ชัดเจน (NEW/PENDING_VERIFY/unknown): ไม่เดา active image กรุณายืนยัน firmware ที่บูตจริงก่อน export");
+    const valid = records.filter(r => r.valid);
+    const active = valid.reduce<typeof valid[number] | undefined>((a, b) => !a || b.seq > a.seq ? b : a, undefined);
+    if (active && slots.length) {
+      if (slots.some((app, i) => app.subtype !== 0x10 + i)) fail("OTA slots ต้องต่อเนื่องจาก ota_0 และไม่ซ้ำ");
+      selected = slots[(active.seq - 1) % slots.length];
+      if (!selected || active.seq === 0) fail("OTA sequence ไม่ถูกต้อง");
+      if (selected !== (factory ?? ota0)) otaRange.kind = "otadata";
+    } else if (!factory) {
+      fail("otadata ไม่มี CRC/สถานะที่ใช้เลือกได้ และไม่มี factory: ไม่เดา active image");
+    }
+  }
   if (!selected)
     throw new Error(
       "ต้องมี factory หรือ ota_0 application partition หนึ่งรายการ",
     );
   for (const app of applications) {
-    if (app !== selected && !erased(app.offset, app.end))
+    if (!inspectBackup && app !== selected && !erased(app.offset, app.end))
       fail(
         "ไม่รองรับหลาย application images: ข้อมูล app partition อื่นต้องเป็น FF ทั้งหมด",
       );
@@ -166,7 +199,7 @@ export function validateTestFlashPackage(bytes: Uint8Array): TestFlashPackage {
   const applicationEnd = image(
     selected.offset,
     selected.end,
-    factory ? "Factory application" : "OTA0 application",
+    selected.subtype === 0 ? "Factory application" : "OTA application",
   );
   writeRanges.push({
     kind: "application",
@@ -188,7 +221,7 @@ export function validateTestFlashPackage(bytes: Uint8Array): TestFlashPackage {
     flashBytes,
     flashSizeLabel: LABELS[sizeCode],
     applicationOffset: selected.offset,
-    applicationKind: factory ? "factory" : "ota_0",
+    applicationKind: selected.subtype === 0 ? "factory" : selected.subtype === 0x10 ? "ota_0" : "ota",
     byteLength: bytes.length,
     chip,
   };
