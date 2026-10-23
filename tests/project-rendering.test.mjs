@@ -77,6 +77,21 @@ test("preview metadata exposes no project title, highlight, summary or images", 
   assert.deepEqual(result.twitter.images, []);
   assert.equal(result.alternates, undefined);
 });
+test("firmware guide describes Preview and Deploy without obsolete draft or upload limits", () => {
+  const { default: FirmwareGuidePage } = load("../src/app/submit/firmware-guide/page.tsx", {
+    "next/link": ({ children, ...props }) => React.createElement("a", props, children),
+  });
+  const html = renderToStaticMarkup(React.createElement(FirmwareGuidePage));
+  assert.match(html, /Preview/);
+  assert.match(html, /Deploy/);
+  assert.match(html, /ไม่อัปโหลดไฟล์ ไม่บันทึก และไม่เผยแพร่/);
+  assert.match(html, /อัปโหลดไฟล์จริง/);
+  assert.match(html, /ไม่มีปุ่มบันทึกร่างหรือ auto-save/);
+  assert.match(html, /ไม่เกิน 4 MiB/);
+  assert.match(html, /CYD/);
+  assert.match(html, /ข้อมูลสูญหาย/);
+  assert.doesNotMatch(html, /16 MiB|ฟอร์มต้นแบบ|เปิดร่างที่บันทึกไว้|ให้กดบันทึกร่างตอนนี้|ไม่มีเซิร์ฟเวอร์อัปโหลด/);
+});
 const video = load("../src/lib/video.ts");
 const { ProjectDocument } = load("../src/components/project-document.tsx", {
   "@/lib/video": video,

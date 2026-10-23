@@ -89,7 +89,7 @@ export default function FirmwareGuidePage() {
       </section>
       <section className="panel space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6">
         <h2 className="section-heading text-xl font-bold">
-          3. Checklist ก่อนแนบข้อมูลในร่าง
+          3. Checklist ก่อนเตรียมไฟล์และ Deploy
         </h2>
         <ul className="list-disc space-y-2 pl-5">
           <li>
@@ -97,9 +97,9 @@ export default function FirmwareGuidePage() {
             partition layout ในคู่มือ
           </li>
           <li>
-            มี manifest ที่ตรงกับไฟล์จริง ระบุรูปแบบ merged หรือ multipart,
-            ชื่อไฟล์, offset และตัวเลือกแฟลช หากเป็น merged
-            ต้องระบุตำแหน่งเริ่มที่ถูกต้องด้วย
+            ใช้ merged .bin ที่อ้างอิงไฟล์และ offset จาก build เดียวกัน
+            โดยเริ่มไฟล์ที่ address 0 และมี bootloader, partition table และ application
+            ไม่รับ app-only หรือ multipart แยกไฟล์ในฟอร์ม
           </li>
           <li>
             ตรวจว่าไม่มี Wi-Fi password, API key หรือข้อมูลส่วนตัวฝังอยู่ใน
@@ -111,25 +111,36 @@ export default function FirmwareGuidePage() {
             หากไม่เข้าใจผลกระทบ
           </li>
           <li>
-            ฟอร์มต้นแบบรับเฉพาะ .bin ขนาดมากกว่า 0 และไม่เกิน 16 MiB ต่อไฟล์
-            การตรวจนามสกุล/ขนาด/รูปแบบ hex ไม่ได้ยืนยันว่า binary
-            ถูกต้องหรือช่วงหน่วยความจำไม่ทับกัน
+            ฟอร์มรองรับ ESP32-C3 SuperMini และ ESP32 CYD ขนาด Flash 4 MB
+            รับไฟล์ .bin ขนาดมากกว่า 0 และไม่เกิน 4 MiB ต่อไฟล์
+            ระบบตรวจโครงสร้าง ชิป และ integrity แต่ไม่ยืนยันรุ่นแผงวงจร
+            ความปลอดภัยของ firmware หรือการทำงานของอุปกรณ์ต่อพ่วง
           </li>
         </ul>
         <p className="muted text-sm">
-          ฟอร์มบันทึกแค่ชื่อไฟล์ ขนาด และ offset ของ multipart ไม่เก็บ binary
-          หรือ manifest จริง หลังเปิดร่างให้ตรวจไฟล์ต้นฉบับอีกครั้ง
-          ไม่มีเซิร์ฟเวอร์อัปโหลดหรือแฟลช และไม่มีการเผยแพร่ผลงาน
+          เลือกบอร์ดจริง แล้วอ่านจาก USB หรือเลือก .bin และกดเตรียมเฟิร์มแวร์
+          ไฟล์จะอยู่ในหน่วยความจำของ browser ยังไม่อัปโหลด
+          หากเป็น backup เต็ม 4 MB ระบบจะเตรียม publish export โดยไม่คัดลอก NVS/filesystem
+          แต่ app และ bootloader ยังอาจมีข้อมูลลับ และอาจต้องใช้ข้อมูลที่ถูกตัดออกเพื่อทำงาน
         </p>
+      </section>
+      <section className="panel space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6">
+        <h2 className="section-heading text-xl font-bold">4. Preview / Deploy</h2>
+        <ul className="list-disc space-y-2 pl-5">
+          <li><strong>Preview</strong> — ดูตัวอย่างในฟอร์ม ไม่อัปโหลดไฟล์ ไม่บันทึก และไม่เผยแพร่ผลงาน</li>
+          <li><strong>Deploy</strong> — ตรวจข้อมูล อัปโหลดไฟล์จริง และเผยแพร่ผลงานเมื่อดำเนินการสำเร็จ ตรวจข้อมูลลับและสิทธิ์แจกไฟล์ก่อนกด</li>
+          <li>ไม่มีปุ่มบันทึกร่างหรือ auto-save หาก Deploy ไม่สำเร็จ ข้อมูลยังอยู่ในหน้าเดิมให้ลองใหม่ได้ อย่ารีโหลดหรือปิดหน้า</li>
+        </ul>
       </section>
       <Link
         className="button secondary inline-block rounded-xl border border-[var(--border)] bg-[var(--surface)] px-5 py-3 font-semibold"
         href="/submit"
       >
-        กลับไปฟอร์ม แล้วกดเปิดร่างที่บันทึกไว้
+        ไปฟอร์มฝากโปรเจกต์
       </Link>
       <p className="muted text-sm">
-        ก่อนออกจากฟอร์ม ให้กดบันทึกร่างตอนนี้เพื่อไม่ให้ข้อมูลที่ยังไม่บันทึกหาย
+        ไฟล์และการแก้ไขที่ยังไม่ Deploy อยู่ในหน้าเดิมเท่านั้น การรีโหลด ปิดหน้า
+                หรือออกจากฟอร์มอาจทำให้ข้อมูลสูญหาย ลิงก์นี้ไม่กู้คืนข้อมูลจากฟอร์มที่ปิดไปแล้ว
       </p>
     </main>
   );
