@@ -5,6 +5,7 @@ export const coreMessages: Record<string, string> = {
   "คู่มือเฟิร์มแวร์": "Firmware guide",
   "สมาชิก": "Member",
   "เมนูบัญชี": "Account menu",
+  "ค้นหาและบัญชี": "Search and account",
   "เข้าสู่ระบบ": "Sign in",
   "ออกจากระบบ": "Sign out",
   "ElephantMaker หน้าหลัก": "ElephantMaker home",

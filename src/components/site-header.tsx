@@ -38,6 +38,10 @@ export function SiteHeader() {
   const pathname = usePathname();
   const { t } = useLanguage();
   const [open, setOpen] = useState(false);
+  const [toolsPath, setToolsPath] = useState<string | null>(null);
+  const toolsOpen = toolsPath === pathname;
+  const toolsToggleRef = useRef<HTMLButtonElement>(null);
+  const toolsRef = useRef<HTMLDivElement>(null);
   const [member, setMember] = useState<HeaderMember | null>(null);
   const [profile, setProfile] = useState<HeaderMember | null>(null);
   const [accountPath, setAccountPath] = useState<string | null>(null);
@@ -102,6 +106,20 @@ export function SiteHeader() {
   }, [open]);
 
   useEffect(() => {
+    if (!toolsOpen) return;
+    toolsRef.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus();
+    function escape(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setToolsPath(null);
+        toolsToggleRef.current?.focus();
+      }
+    }
+    document.addEventListener("keydown", escape);
+    return () => document.removeEventListener("keydown", escape);
+  }, [toolsOpen]);
+
+  useEffect(() => {
     if (!accountOpen) return;
     accountLinkRef.current?.focus();
     const outside = (event: PointerEvent) => {
@@ -117,7 +135,10 @@ export function SiteHeader() {
 
   function close() {
     setOpen(false);
+    setToolsPath(null);
+    setAccountPath(null);
     if (open) toggleRef.current?.focus();
+    else if (toolsOpen) toolsToggleRef.current?.focus();
   }
   function isActive(href: string) {
     if (href === "/#explore") return pathname === "/";
@@ -147,19 +168,29 @@ export function SiteHeader() {
     <header className="site-topbar">
       <div className="topbar-mobile-brand">
         <button ref={toggleRef} type="button" className="mobile-menu-toggle" aria-label={t(open ? "ปิดเมนู" : "เปิดเมนู")}
-          aria-expanded={open} aria-controls="mobile-nav" onClick={() => { setAccountPath(null); if (open) close(); else setOpen(true); }}>
+          aria-expanded={open} aria-controls="mobile-nav" onClick={() => { setAccountPath(null); setToolsPath(null); if (open) close(); else setOpen(true); }}>
           <Icon name={open ? "close" : "menu"} size={24} />
         </button>
         <Link href="/" className="brand" aria-label={t("ElephantMaker หน้าหลัก")} onClick={close}>
           <ElephantMark size={36} /><span>ElephantMaker</span>
         </Link>
       </div>
-      <div id="mobile-nav" className={`topbar-controls${open ? " is-open" : ""}`}>
-      <nav className="mobile-nav-links" aria-label={t("เมนูมือถือ")}>{navigationLinks(true)}</nav>
+      <button ref={toolsToggleRef} type="button" className="mobile-menu-toggle mobile-tools-toggle"
+        aria-label={t(toolsOpen ? "ปิดเมนู" : "ค้นหาและบัญชี")} aria-expanded={toolsOpen} aria-controls="mobile-tools"
+        onClick={() => { setOpen(false); setAccountPath(null); if (toolsOpen) close(); else setToolsPath(pathname); }}>
+        {toolsOpen ? <Icon name="close" size={24} /> : member ? <AccountAvatar name={accountName} src={avatar} /> : <Icon name="user" size={24} />}
+      </button>
+      <div id="mobile-tools" ref={toolsRef} className={`topbar-controls${toolsOpen ? " is-open" : ""}`}>
+      <div className="mobile-tools-heading">{t("ค้นหาและบัญชี")}</div>
       <SiteSearch key={pathname} pathname={pathname} />
       <div className="topbar-actions">
         <Link href="/submit" className="button primary upload-button topbar-upload" aria-label={t("ฝากผลงาน")} onClick={close}><Icon name="plus" size={20} /><span>{t("ฝากผลงาน")}</span></Link>
         <LanguageSwitcher />
+        {member && <div className="mobile-account-summary">
+          <AccountAvatar name={accountName} src={avatar} /><strong>{accountName}</strong>
+          <Link href="/account" className="profile-dropdown-item" onClick={close}><Icon name="user" size={20} /><span>{t("บัญชีของฉัน")}</span></Link>
+          <form method="post" action="/auth/signout"><button type="submit" className="profile-dropdown-item profile-dropdown-logout"><Icon name="logout" size={20} /><span>{t("ออกจากระบบ")}</span></button></form>
+        </div>}
         {member ? <div className="profile-control" ref={accountRef} onBlur={event => {
           if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setAccountPath(null);
         }}>
@@ -184,9 +215,9 @@ export function SiteHeader() {
       </div>
     </header>
 
-    {open && <>
+    {(open || toolsOpen) && <>
       <button type="button" className="sidebar-overlay" aria-label={t("ปิดเมนู")} onClick={close} />
-
+      {open && <nav id="mobile-nav" className="mobile-nav" aria-label={t("เมนูมือถือ")}>{navigationLinks(true)}</nav>}
     </>}
   </>;
 }

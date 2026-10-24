@@ -320,7 +320,8 @@ textarea:focus-visible {
   min-width: 0;
 }
 .topbar-controls { display: contents; }
-.mobile-nav-links,
+.mobile-tools-heading,
+.mobile-account-summary,
 .topbar-mobile-brand,
 .mobile-menu-toggle { display: none; }
 .profile-control { position: relative; }
@@ -1046,7 +1047,17 @@ button:disabled {
     margin-left: 0;
     padding: 12px 20px;
   }
-  .topbar-mobile-brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .topbar-mobile-brand { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1; }
+  .topbar-mobile-brand .brand { margin-inline: auto; }
+  .mobile-tools-toggle { margin-left: auto; }
+  .mobile-tools-toggle .profile-avatar { width: 32px; height: 32px; }
+  .mobile-tools-heading { display: block; font-weight: 700; font-size: 18px; }
+  .mobile-account-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  .mobile-account-summary strong { overflow-wrap: anywhere; min-width: 0; flex: 1; }
+  .mobile-account-summary > a,
+  .mobile-account-summary > form { width: 100%; }
+  .topbar-controls .profile-control,
+  .topbar-controls .topbar-upload { display: none; }
   .topbar-mobile-brand .brand { min-width: 0; }
   .topbar-mobile-brand .brand > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .topbar-search { flex: none; flex-direction: column; align-items: stretch; width: 100%; gap: 12px; }
@@ -1055,7 +1066,7 @@ button:disabled {
   .topbar-controls .topbar-upload,
   .topbar-controls .topbar-login { width: 100%; }
   .topbar-controls .profile-dropdown { position: static; width: 100%; margin-top: 8px; }
-  .mobile-nav-links { display: flex; flex-direction: column; gap: 8px; }
+
   .topbar-controls { display: none; }
   .mobile-menu-toggle {
     display: flex;
@@ -1077,6 +1088,7 @@ button:disabled {
     background: color-mix(in srgb, var(--foreground) 25%, transparent);
     border: 0;
   }
+  .mobile-nav,
   .topbar-controls.is-open {
     display: flex;
     flex-direction: column;
@@ -1085,12 +1097,18 @@ button:disabled {
     left: 0;
     top: var(--topbar-height);
     bottom: 0;
-    width: min(300px, calc(100% - 60px));
+    width: min(360px, 85vw);
     z-index: 50;
     padding: 22px 16px;
     background: var(--surface);
     overflow-y: auto;
     border-right: 1px solid var(--border);
+  }
+  .topbar-controls.is-open {
+    left: auto;
+    right: 0;
+    border-right: 0;
+    border-left: 1px solid var(--border);
   }
   .gallery-explorer {
     padding: 22px 24px 36px;
