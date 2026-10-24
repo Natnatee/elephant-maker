@@ -319,6 +319,8 @@ textarea:focus-visible {
   flex-shrink: 0;
   min-width: 0;
 }
+.topbar-controls { display: contents; }
+.mobile-nav-links,
 .topbar-mobile-brand,
 .mobile-menu-toggle { display: none; }
 .profile-control { position: relative; }
@@ -1028,7 +1030,7 @@ button:disabled {
   }
 }
 @media (max-width: 1023px) {
-  :root { --topbar-height: 168px; }
+  :root { --topbar-height: 72px; }
   html {
     scroll-padding-top: calc(var(--topbar-height) + 16px);
   }
@@ -1039,18 +1041,22 @@ button:disabled {
     margin-left: 0;
   }
   .site-topbar {
-    display: grid;
-    grid-template-areas: "brand actions" "search search";
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-rows: 58px 50px;
-    align-content: center;
+    display: flex;
     gap: 12px;
     margin-left: 0;
     padding: 12px 20px;
   }
-  .topbar-mobile-brand { grid-area: brand; display: flex; align-items: center; gap: 12px; }
-  .topbar-search { grid-area: search; width: 100%; gap: 12px; }
-  .topbar-actions { grid-area: actions; gap: 12px; }
+  .topbar-mobile-brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .topbar-mobile-brand .brand { min-width: 0; }
+  .topbar-mobile-brand .brand > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .topbar-search { flex: none; flex-direction: column; align-items: stretch; width: 100%; gap: 12px; }
+  .topbar-search .search-box { width: 100%; min-width: 0; }
+  .topbar-actions { flex-direction: column; align-items: stretch; gap: 16px; }
+  .topbar-controls .topbar-upload,
+  .topbar-controls .topbar-login { width: 100%; }
+  .topbar-controls .profile-dropdown { position: static; width: 100%; margin-top: 8px; }
+  .mobile-nav-links { display: flex; flex-direction: column; gap: 8px; }
+  .topbar-controls { display: none; }
   .mobile-menu-toggle {
     display: flex;
     align-items: center;
@@ -1071,10 +1077,10 @@ button:disabled {
     background: color-mix(in srgb, var(--foreground) 25%, transparent);
     border: 0;
   }
-  .mobile-nav {
+  .topbar-controls.is-open {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 20px;
     position: fixed;
     left: 0;
     top: var(--topbar-height);
@@ -1099,12 +1105,7 @@ button:disabled {
   }
   .site-topbar { padding-inline: 16px; }
   .topbar-mobile-brand { gap: 8px; }
-  .topbar-mobile-brand .brand,
-  .topbar-upload > span,
-  .topbar-login > span { display: none; }
-  .topbar-actions { gap: 8px; }
-  .topbar-upload { width: 44px; min-height: 44px; padding: 10px; }
-  .topbar-login { width: 48px; padding: 10px; }
+  .topbar-actions { gap: 16px; }
   .brand {
     font-size: 19px;
   }

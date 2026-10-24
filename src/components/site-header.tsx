@@ -154,6 +154,8 @@ export function SiteHeader() {
           <ElephantMark size={36} /><span>ElephantMaker</span>
         </Link>
       </div>
+      <div id="mobile-nav" className={`topbar-controls${open ? " is-open" : ""}`}>
+      <nav className="mobile-nav-links" aria-label={t("เมนูมือถือ")}>{navigationLinks(true)}</nav>
       <SiteSearch key={pathname} pathname={pathname} />
       <div className="topbar-actions">
         <Link href="/submit" className="button primary upload-button topbar-upload" aria-label={t("ฝากผลงาน")} onClick={close}><Icon name="plus" size={20} /><span>{t("ฝากผลงาน")}</span></Link>
@@ -162,8 +164,8 @@ export function SiteHeader() {
           if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setAccountPath(null);
         }}>
           <button ref={accountToggleRef} type="button" className="profile-toggle" title={accountName} aria-label={t("เมนูบัญชี")}
-            aria-expanded={accountOpen} aria-controls={accountId} onClick={() => { close(); setAccountPath(accountOpen ? null : pathname); }}
-            onKeyDown={event => { if (event.key === "ArrowDown") { event.preventDefault(); close(); setAccountPath(pathname); } }}>
+            aria-expanded={accountOpen} aria-controls={accountId} onClick={() => setAccountPath(accountOpen ? null : pathname)}
+            onKeyDown={event => { if (event.key === "ArrowDown") { event.preventDefault(); setAccountPath(pathname); } }}>
             <AccountAvatar name={accountName} src={avatar} />
           </button>
           {accountOpen && <div id={accountId} className="profile-dropdown">
@@ -179,11 +181,12 @@ export function SiteHeader() {
           </div>}
         </div> : <Link href="/login" className="topbar-login" aria-label={t("เข้าสู่ระบบ")} onClick={close}><Icon name="user" size={20} /><span>{t("เข้าสู่ระบบ")}</span></Link>}
       </div>
+      </div>
     </header>
 
     {open && <>
       <button type="button" className="sidebar-overlay" aria-label={t("ปิดเมนู")} onClick={close} />
-      <nav id="mobile-nav" className="mobile-nav" aria-label={t("เมนูมือถือ")}>{navigationLinks(true)}</nav>
+
     </>}
   </>;
 }
