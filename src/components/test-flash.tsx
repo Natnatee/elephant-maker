@@ -1,5 +1,7 @@
 "use client";
 
+import { useLanguage, T } from "@/components/language-provider";
+
 import { useEffect, useRef, useState } from "react";
 
 import { getFlashBoardForChip } from "@/lib/flash-boards";
@@ -37,6 +39,7 @@ function delay(signal: AbortSignal) {
 }
 
 export default function TestFlash({ onBusyChange, onClose, projectId, preview }: TestFlashProps = {}) {
+  const { t } = useLanguage();
   const [phase, setPhase] = useState<Phase>("loading");
   const [message, setMessage] = useState("กำลังโหลดและตรวจเฟิร์มแวร์…");
   const [progress, setProgress] = useState(0);
@@ -215,15 +218,18 @@ export default function TestFlash({ onBusyChange, onClose, projectId, preview }:
           {/* eslint-disable-next-line @next/next/no-img-element -- Static board reference shared with the standalone harness. */}
           <img src={board.image} alt={board.name} width={180} height={120} className="h-28 w-44 object-contain" />
           <p>{board.name} · {board.chip} · {board.flashSize}</p>
-          <p>ตรวจว่าบอร์ดจริงตรงกับภาพ · USB ยืนยันได้เฉพาะชิป</p>
-          {board.prepareSteps.map((step) => <p key={step}>{step}</p>)}
-        </> : <p>กำลังตรวจรุ่นบอร์ดจากเฟิร์มแวร์…</p>}
-        <p>ติดตั้งเฉพาะโปรแกรม ไม่ล้าง flash ทั้งหมด และไม่คัดลอก NVS/ไฟล์ข้อมูลจาก backup</p>
+          <p><T text="ตรวจว่าบอร์ดจริงตรงกับภาพ · USB ยืนยันได้เฉพาะชิป" /></p>
+          {board.prepareSteps.map((step) => <p key={step}>{t(step)}</p>)}
+        </> : <p><T text="กำลังตรวจรุ่นบอร์ดจากเฟิร์มแวร์…" /></p>}
+        <p><T text="ติดตั้งเฉพาะโปรแกรม ไม่ล้าง flash ทั้งหมด และไม่คัดลอก NVS/ไฟล์ข้อมูลจาก backup" /></p>
       </div>
       <div role="log" aria-live="polite" aria-atomic="true" className="min-h-32 whitespace-pre-wrap rounded border border-[var(--border)] p-4 text-sm">
-        {message}
+        {message.split("\n").map(line => {
+                  const failure = /^ขั้นตอน (\w+) ไม่สำเร็จ · ([A-Za-z]+): (.+)$/.exec(line);
+                  return failure ? t("ขั้นตอน {step} ไม่สำเร็จ · {detail}", { step: failure[1], detail: `${failure[2]}: ${t(failure[3])}` }) : t(line);
+                }).join("\n")}
         {phase === "writing" && <p>{progress}%</p>}
-        {diagnostics && <details><summary>รายละเอียดวินิจฉัย (ไม่มีข้อมูลเฟิร์มแวร์หรือรหัสผ่าน)</summary><pre className="overflow-x-auto whitespace-pre-wrap break-words">{diagnostics}</pre></details>}
+        {diagnostics && <details><summary><T text="รายละเอียดวินิจฉัย (ไม่มีข้อมูลเฟิร์มแวร์หรือรหัสผ่าน)" /></summary><pre className="overflow-x-auto whitespace-pre-wrap break-words">{diagnostics}</pre></details>}
       </div>
       <button type="button" onClick={() => {
         if (phase !== "success") { void flash(); return; }
@@ -236,7 +242,7 @@ export default function TestFlash({ onBusyChange, onClose, projectId, preview }:
       }}
         disabled={phase === "loading" || phase === "connecting" || phase === "writing" || !hasFirmware}
         className="button primary w-full disabled:opacity-50">
-        {phase === "countdown" ? "ยกเลิก" : phase === "writing" ? `กำลังติดตั้ง…${progress}%` : phase === "success" ? "Finish" : "Flash"}
+        {phase === "countdown" ? t("ยกเลิก") : phase === "writing" ? t("กำลังติดตั้ง…{progress}%", { progress }) : phase === "success" ? t("เสร็จสิ้น") : "Flash"}
       </button>
     </div>
   );

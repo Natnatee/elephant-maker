@@ -1,4 +1,5 @@
 import test from "node:test";
+import { languageMock } from "./language-mock.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -11,6 +12,7 @@ function load(file, imports = {}) {
   const testModule = { exports: {} };
   new Function("require", "module", "exports", outputText)((name) => {
     if (name in imports) return imports[name];
+    if (name === "@/components/language-provider") return languageMock;
     if (["react/jsx-runtime", "node:fs/promises", "node:path", "next/og"].includes(name)) return require(name);
     throw Error(`Unexpected import ${name}`);
   }, testModule, testModule.exports);

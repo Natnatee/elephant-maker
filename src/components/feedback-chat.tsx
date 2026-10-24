@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useLanguage } from "@/components/language-provider";
 import { useEffect, useRef, useState } from "react";
 import { feedbackBody, type FeedbackPage } from "@/lib/feedback";
 
@@ -12,6 +13,8 @@ async function request(url: string, command?: unknown) {
 }
 const login = "/login?next=/feedback";
 export default function FeedbackChat({ initial }: { initial: FeedbackPage | null }) {
+  const { t, locale } = useLanguage();
+  const numberLocale = locale === "en" ? "en-GB" : "th-TH";
   const [feed, setFeed] = useState(initial);
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
@@ -41,17 +44,17 @@ export default function FeedbackChat({ initial }: { initial: FeedbackPage | null
       requestAnimationFrame(() => { if (list.current) list.current.scrollTop += list.current.scrollHeight - height; });
     });
   }
-  return <section className="feedback-chat" aria-label="ข้อความถึงผู้พัฒนา">
+  return <section className="feedback-chat" aria-label={t("ข้อความถึงผู้พัฒนา")}>
     <div className="feedback-messages" ref={list} aria-busy={busy === "older"}>
-      {(!feed || feed.hasOlder) && <button className="feedback-older" disabled={!!busy} onClick={loadOlder}>{busy === "older" ? "กำลังโหลด…" : feed ? "โหลดข้อความเก่า" : "ลองโหลดใหม่"}</button>}
-      {feed?.messages.length === 0 && <p className="feedback-empty">ยังไม่มีข้อความ เริ่มฝากข้อความถึงเราได้เลย</p>}
+      {(!feed || feed.hasOlder) && <button className="feedback-older" disabled={!!busy} onClick={loadOlder}>{busy === "older" ? t("กำลังโหลด…") : feed ? t("โหลดข้อความเก่า") : t("ลองโหลดใหม่")}</button>}
+      {feed?.messages.length === 0 && <p className="feedback-empty">{t("ยังไม่มีข้อความ เริ่มฝากข้อความถึงเราได้เลย")}</p>}
       <ol>{feed?.messages.map(message => <li key={message.id} className="feedback-message">
-        <div className="feedback-meta"><Link href={`/u/${message.author_id}`}>{message.author_name}</Link><time dateTime={message.created_at}>{new Date(message.created_at).toLocaleString("th-TH", { timeZone: "Asia/Bangkok", dateStyle: "medium", timeStyle: "short" })}</time></div>
+        <div className="feedback-meta"><Link href={`/u/${message.author_id}`}>{message.author_name}</Link><time dateTime={message.created_at}>{new Date(message.created_at).toLocaleString(numberLocale, { timeZone: "Asia/Bangkok", dateStyle: "medium", timeStyle: "short" })}</time></div>
         <p>{message.body}</p>
-        {feed.authenticated ? <button className="feedback-like" aria-pressed={message.liked} aria-label={`${message.liked ? "เลิกถูกใจ" : "ถูกใจ"}ข้อความของ ${message.author_name} (${message.likes})`} disabled={!!busy} onClick={() => void run(message.id, async () => {
+        {feed.authenticated ? <button className="feedback-like" aria-pressed={message.liked} aria-label={t(message.liked ? "เลิกถูกใจข้อความของ {name} ({count})" : "ถูกใจข้อความของ {name} ({count})", { name: message.author_name, count: message.likes.toLocaleString(numberLocale) })} disabled={!!busy} onClick={() => void run(message.id, async () => {
           const result: { liked: boolean; likes: number } = await request("/api/feedback", { action: "like", id: message.id });
           setFeed(current => current && { ...current, messages: current.messages.map(item => item.id === message.id ? { ...item, ...result } : item) });
-        })}>{message.liked ? "♥" : "♡"} {message.likes}<span className="feedback-like-label"> ถูกใจ</span></button> : <Link className="feedback-like" href={login} aria-label="เข้าสู่ระบบเพื่อถูกใจ">♡ {message.likes} ถูกใจ</Link>}
+        })}>{message.liked ? "♥" : "♡"} {message.likes.toLocaleString(numberLocale)}<span className="feedback-like-label"> {t("ถูกใจ")}</span></button> : <Link className="feedback-like" href={login} aria-label={t("เข้าสู่ระบบเพื่อถูกใจ")}>♡ {message.likes.toLocaleString(numberLocale)} {t("ถูกใจ")}</Link>}
       </li>)}</ol><div ref={bottom} />
     </div>
     <div className="feedback-composer">
@@ -62,11 +65,11 @@ export default function FeedbackChat({ initial }: { initial: FeedbackPage | null
         try { const latest: FeedbackPage = await request("/api/feedback"); scrollBottom.current = true; setFeed(latest); }
         catch { setError("ส่งข้อความแล้ว แต่โหลดรายการใหม่ไม่สำเร็จ กรุณารีเฟรชหน้า"); }
       }); }}>
-        <label htmlFor="feedback-body">ข้อความถึงผู้พัฒนา</label>
-        <textarea id="feedback-body" value={body} onChange={event => setBody(event.target.value)} rows={3} maxLength={4000} disabled={busy === "post"} placeholder="อยากให้เราปรับปรุงอะไรบ้าง…" aria-describedby="feedback-limit" />
-        <div className="feedback-send"><small id="feedback-limit">ไม่เกิน 2,000 ตัวอักษร · ข้อความนี้เป็นสาธารณะ</small><button type="submit" disabled={!!busy || !feedbackBody(body)}>{busy === "post" ? "กำลังส่ง…" : "ส่งข้อความ"}</button></div>
-      </form> : <p><Link href={login}>เข้าสู่ระบบ</Link> เพื่อฝากข้อความและกดถูกใจ</p>}
-      <p role="alert" className="feedback-error">{error}</p><p role="status" className="feedback-status">{status}</p>
+        <label htmlFor="feedback-body">{t("ข้อความถึงผู้พัฒนา")}</label>
+        <textarea id="feedback-body" value={body} onChange={event => setBody(event.target.value)} rows={3} maxLength={4000} disabled={busy === "post"} placeholder={t("อยากให้เราปรับปรุงอะไรบ้าง…")} aria-describedby="feedback-limit" />
+        <div className="feedback-send"><small id="feedback-limit">{t("ไม่เกิน 2,000 ตัวอักษร · ข้อความนี้เป็นสาธารณะ")}</small><button type="submit" disabled={!!busy || !feedbackBody(body)}>{busy === "post" ? t("กำลังส่ง…") : t("ส่งข้อความ")}</button></div>
+      </form> : <p><Link href={login}>{t("เข้าสู่ระบบ")}</Link>{t(" เพื่อฝากข้อความและกดถูกใจ")}</p>}
+      <p role="alert" className="feedback-error">{t(error)}</p><p role="status" className="feedback-status">{t(status)}</p>
     </div>
   </section>;
 }

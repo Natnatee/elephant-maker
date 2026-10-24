@@ -1,10 +1,12 @@
 "use client";
 
+import { useLanguage } from "@/components/language-provider";
 import { useRef, useState, type FormEvent } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { passwordError } from "@/lib/auth/validation";
 
 export default function PasswordForm() {
+  const { t } = useLanguage();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
@@ -44,15 +46,15 @@ export default function PasswordForm() {
       setPending(false);
     }
   }
-  if (saved) return <div className="space-y-4"><p role="status">บันทึกรหัสผ่านใหม่แล้ว</p><a href="/account" className="button primary">ไปที่บัญชีของฉัน</a></div>;
+  if (saved) return <div className="space-y-4"><p role="status">{t("บันทึกรหัสผ่านใหม่แล้ว")}</p><a href="/account" className="button primary">{t("ไปที่บัญชีของฉัน")}</a></div>;
   return (
     <form onSubmit={submit} className="space-y-4">
       <fieldset disabled={pending} className="space-y-4">
-        <label className="block space-y-2"><span>รหัสผ่านใหม่</span><input name="password" type="password" autoComplete="new-password" minLength={8} maxLength={128} required className="w-full rounded-xl border border-[var(--border)] p-3" /></label>
-        <label className="block space-y-2"><span>ยืนยันรหัสผ่านใหม่</span><input name="confirmation" type="password" autoComplete="new-password" minLength={8} maxLength={128} required className="w-full rounded-xl border border-[var(--border)] p-3" /></label>
-        <p className="muted text-sm">ใช้รหัสผ่าน 8–128 ตัวอักษร และไม่ใช้ซ้ำกับบริการอื่น</p>
-        {error && <p role="alert" className="text-sm text-[var(--danger)]">{error}</p>}
-        <button className="button primary w-full" type="submit">{pending ? "กำลังบันทึก…" : "บันทึกรหัสผ่านใหม่"}</button>
+        <label className="block space-y-2"><span>{t("รหัสผ่านใหม่")}</span><input name="password" type="password" autoComplete="new-password" minLength={8} maxLength={128} required className="w-full rounded-xl border border-[var(--border)] p-3" /></label>
+        <label className="block space-y-2"><span>{t("ยืนยันรหัสผ่านใหม่")}</span><input name="confirmation" type="password" autoComplete="new-password" minLength={8} maxLength={128} required className="w-full rounded-xl border border-[var(--border)] p-3" /></label>
+        <p className="muted text-sm">{t("ใช้รหัสผ่าน 8–128 ตัวอักษร และไม่ใช้ซ้ำกับบริการอื่น")}</p>
+        {error && <p role="alert" className="text-sm text-[var(--danger)]">{t(error)}</p>}
+        <button className="button primary w-full" type="submit">{pending ? t("กำลังบันทึก…") : t("บันทึกรหัสผ่านใหม่")}</button>
       </fieldset>
     </form>
   );

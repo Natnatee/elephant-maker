@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { LanguageProvider, T } from "@/components/language-provider";
 import { SiteHeader } from "@/components/site-header";
 import { publicSiteUrl } from "@/lib/project-metadata";
 import "./globals.css";
@@ -21,8 +22,9 @@ export default function RootLayout({
   return (
     <html lang="th">
       <body>
+        <LanguageProvider>
         <a className="skip-link" href="#main-content">
-          ข้ามไปเนื้อหา
+          <T text="ข้ามไปเนื้อหา" />
         </a>
         <Suspense fallback={null}>
           <SiteHeader />
@@ -32,6 +34,7 @@ export default function RootLayout({
             {children}
           </div>
         </div>
+        </LanguageProvider>
       </body>
     </html>
   );

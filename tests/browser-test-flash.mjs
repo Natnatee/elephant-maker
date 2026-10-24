@@ -94,8 +94,8 @@ try {
           const text = await page.getByRole('log').innerText();
           assert.match(text, /ยังไม่ได้ยืนยันการบูตหรือภาพบนจอ/);
           assert.match(text, outcome === 'manual-required' ? /ไม่ต้องแฟลชซ้ำ/ : /ส่งสัญญาณรีเซ็ตแล้ว/);
-          assert.equal(await page.getByRole('button', { name: 'Finish', exact: true }).count(), 1);
-        } else assert.equal(await page.getByRole('button', { name: 'Finish', exact: true }).count(), 0);
+          assert.equal(await page.getByRole('button', { name: 'เสร็จสิ้น', exact: true }).count(), 1);
+        } else assert.equal(await page.getByRole('button', { name: 'เสร็จสิ้น', exact: true }).count(), 0);
       }
     }
     await page.waitForFunction(() => window.flashMock.closes === 1);
@@ -105,7 +105,7 @@ try {
       assert.equal(await page.evaluate(() => window.flashMock.installs), 0);
     }
     if (['automatic', 'manual-required', 'cleanup-failure', 'reset-disconnect'].includes(outcome)) {
-      await page.getByRole('button', { name: 'Finish', exact: true }).click();
+      await page.getByRole('button', { name: 'เสร็จสิ้น', exact: true }).click();
       await ready(page);
       assert.equal(await page.evaluate(() => window.flashMock.installs), 1);
     }

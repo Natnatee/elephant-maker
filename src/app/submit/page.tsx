@@ -1,3 +1,4 @@
+import { T } from "@/components/language-provider";
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import SubmitForm from "@/components/submit-form";
@@ -29,5 +30,5 @@ async function SubmissionEditor({ searchParams }: Props) {
 }
 
 export default function SubmitPage(props: Props) {
-  return <main className="submit-page"><Suspense fallback={<p role="status">กำลังโหลดโปรเจกต์…</p>}><SubmissionEditor {...props} /></Suspense></main>;
+  return <main className="submit-page"><Suspense fallback={<p role="status"><T text="กำลังโหลดโปรเจกต์…" /></p>}><SubmissionEditor {...props} /></Suspense></main>;
 }

@@ -1,3 +1,4 @@
+import { T } from "@/components/language-provider";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
@@ -31,9 +32,7 @@ async function AccountContent() {
     supabase = await createClient(store);
   } catch {
     return (
-      <p role="alert" className="text-[var(--danger)]">
-        ระบบบัญชียังไม่พร้อม กรุณาตั้งค่า Supabase แล้วลองใหม่
-      </p>
+      <p role="alert" className="text-[var(--danger)]"><T text="ระบบบัญชียังไม่พร้อม กรุณาตั้งค่า Supabase แล้วลองใหม่" /></p>
     );
   }
   const {
@@ -84,12 +83,10 @@ export default function AccountPage() {
     <main className="container mx-auto min-h-screen max-w-3xl space-y-6 bg-[var(--background)] px-4 py-12 text-[var(--foreground)] sm:px-8">
       <header className="space-y-3">
         <p className="text-sm font-bold text-[var(--brand)]">ELEPHANT MAKER</p>
-        <h1 className="text-3xl font-bold">บัญชีของฉัน</h1>
-        <p className="text-[var(--muted)]">
-          ข้อมูลสมาชิกและร่างผลงานที่บันทึกในบัญชี
-        </p>
+        <h1 className="text-3xl font-bold"><T text="บัญชีของฉัน" /></h1>
+        <p className="text-[var(--muted)]"><T text="ข้อมูลสมาชิกและร่างผลงานที่บันทึกในบัญชี" /></p>
       </header>
-      <Suspense fallback={<p role="status">กำลังตรวจสอบบัญชีและโหลดข้อมูล…</p>}>
+      <Suspense fallback={<p role="status"><T text="กำลังตรวจสอบบัญชีและโหลดข้อมูล…" /></p>}>
         <AccountContent />
       </Suspense>
     </main>

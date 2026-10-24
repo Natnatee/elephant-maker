@@ -191,6 +191,33 @@ pnpm --package=esbuild --package=playwright --shell-mode dlx "node tests/with-te
 
 Browser tests ใช้ Microsoft Edge บน Windows เป็นค่าเริ่มต้น เปลี่ยนได้ด้วย `PLAYWRIGHT_CHANNEL`/`TEST_BASE_URL`; dlx ดาวน์โหลด dependencies ลง cache การจำลอง API/picker/device ไม่ได้ยืนยันการแฟลชบอร์ดจริง
 
+## Navbar กลางทุกหน้า
+
+- แถบบนร่วมใน root layout มีค้นหา เรียงลำดับ ฝากผลงาน ภาษา และโปรไฟล์; หน้าแรกเหลือแท็กกับผลลัพธ์ ไม่มี toolbar ซ้ำ
+- หน้าแรกค้นหา/เรียงลำดับทันทีแบบ local โดยใช้ `q` / `sort` ใน URL ไม่โหลดข้อมูลใหม่และไม่ล้างแท็กที่เลือก รีเฟรชหรือแชร์ URL แล้วได้คำค้น/ลำดับเดิม
+- หน้าอื่นพิมพ์คำค้นและเลือกการเรียงได้โดยยังไม่ออกจากหน้า กด Enter หรือไอคอนค้นหาเพื่อไป `/?q=...&sort=title#explore` การออกจากฟอร์มยังอาจเสียข้อมูลที่ไม่ Deploy เหมือน navigation ปกติ
+- มือถือจัด navbar เป็นสองแถว พร้อมเมนู sidebar แบบเดิม แยก class `site-topbar` จาก `mobile-header` เก่าเพื่อไม่ให้ถูกซ่อนบน desktop
+- โค้ด: `src/components/site-search.tsx`, `src/lib/project-search.ts`, `src/components/site-header.tsx`
+
+## ภาษาไทย / English
+
+- ปุ่มธงไทย/อังกฤษอยู่มุมขวาบนข้างปุ่มโปรไฟล์ ทั้งคอมและมือถือ ใช้ธง SVG ไม่มีข้อความ TH/EN มีกรอบมนสีฟ้าและพื้นฟ้าสำหรับภาษาที่เลือก
+- กดรูปโปรไฟล์เพื่อเปิดเมนู **บัญชีของฉัน / ออกจากระบบ**; หากไม่มีรูปใช้ตัวอักษรจากชื่อแทน ผู้ที่ยังไม่ล็อกอินเห็นปุ่มเข้าสู่ระบบ เมนูรองรับ Escape, คลิกข้างนอกและ focus ไม่เหลือบัญชี/ภาษาใน sidebar
+- ไทยเป็นค่าเริ่มต้น จำภาษาด้วย localStorage key `elephant-maker:language`; หาก browser ปิด Storage ยังสลับได้ในหน้าเดิม แต่จำข้าม reload ไม่ได้
+- แปลเฉพาะข้อความระบบ: เมนู ฟอร์ม บัญชี คู่มือ สถานะ/ข้อผิดพลาดที่รองรับ ความคิดเห็น/feedback UI และคำเตือน firmware ไม่แปลชื่อผลงาน บทความ ชื่อสมาชิก ความคิดเห็น หรือชื่อไฟล์ของผู้ใช้
+- สลับโดยไม่ reload/remount ฟอร์มหรือ serial workflow จึงไม่ล้างไฟล์และข้อมูลที่เตรียมไว้ ไม่ upload/save/flash จากการเปลี่ยนภาษา
+- `src/components/language-provider.tsx` ใช้ `useSyncExternalStore` ต่อ consumer เพื่อให้ streamed Suspense hydrate ด้วย snapshot ไทยก่อนอ่านค่าที่ browser จำไว้; `<html lang>` เปลี่ยนตามภาษาหลัง hydration ไม่มี locale route ใหม่
+- คำแปลแยกตามกลุ่มใน `src/lib/i18n/`; เพิ่มข้อความระบบใหม่ต้องเพิ่ม dictionary และใช้ `t()` / `<T>` อย่าส่ง user content เข้า translator ตัวเลข/วันที่ UI เปลี่ยนรูปแบบตาม locale; สกุลเงินคง THB, diagnostics/รหัสเทคนิคคงเดิม
+- การเลือกภาษาเป็น browser UI preference ไม่ใช่ SEO locale: server HTML/metadata และ OG เดิมยังเป็นภาษาเริ่มต้น ลิงก์แชร์และ API contracts ไม่เปลี่ยน ไม่มีบริการแปลภายนอก
+
+ทดสอบเพิ่มเติม:
+
+```bash
+pnpm --package=esbuild --package=playwright --shell-mode dlx "node tests/browser-i18n.mjs"
+# หลัง pnpm build: เปิด production test server ชั่วคราวและปิดเมื่อทดสอบเสร็จ
+pnpm --package=playwright --shell-mode dlx "node tests/browser-i18n-production.mjs"
+```
+
 ## ธีมและการแชร์
 
 แก้ palette ใน `:root` ของ `src/app/globals.css`; OG renderer ใช้ `src/lib/theme.ts` หน้าโปรเจกต์มีเครื่องมือแชร์และ OG metadata ตั้ง `NEXT_PUBLIC_SITE_URL` เป็น HTTPS production ก่อน build ลิงก์ localhost แชร์สาธารณะไม่ได้และแพลตฟอร์มอาจแคช preview

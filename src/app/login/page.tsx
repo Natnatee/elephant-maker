@@ -1,3 +1,4 @@
+import { T } from "@/components/language-provider";
 import { Suspense } from "react";
 import AuthLogin from "@/components/auth-login";
 import { getSafeNextPath } from "@/lib/auth/redirect";
@@ -24,7 +25,7 @@ export default function LoginPage({
   return (
     <main className="auth-page">
       <div className="auth-shell">
-        <Suspense fallback={<p role="status" className="auth-loading">กำลังเตรียมการเข้าสู่ระบบ…</p>}>
+        <Suspense fallback={<p role="status" className="auth-loading"><T text="กำลังเตรียมการเข้าสู่ระบบ…" /></p>}>
           <LoginContent searchParams={searchParams} />
         </Suspense>
       </div>

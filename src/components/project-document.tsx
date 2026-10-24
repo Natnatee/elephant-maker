@@ -1,3 +1,4 @@
+import { T, LocalizedIframe } from "@/components/language-provider";
 import { parseVideoUrl } from "@/lib/video";
 import { ProjectMarkdown } from "./project-markdown";
 import { projectAssetUrl, type SubmissionDocument } from "@/lib/submission-types";
@@ -7,10 +8,10 @@ export function ProjectDocument({ projectId, document, resolveAsset }: { project
     if (block.type === "text") return <ProjectMarkdown key={block.id} content={block.text} />;
     if (block.type === "video") {
       const video = parseVideoUrl(block.url);
-      if (!video) return <p key={block.id} className="muted">ไม่สามารถแสดงวิดีโอ: รองรับเฉพาะ YouTube และ Google Drive</p>;
+      if (!video) return <p key={block.id} className="muted"><T text="ไม่สามารถแสดงวิดีโอ: รองรับเฉพาะ YouTube และ Google Drive" /></p>;
       const provider = video.provider === "drive" ? "Google Drive" : "YouTube";
       return <figure key={block.id} className="project-video">
-        <iframe src={video.embedUrl} title={`วิดีโอ ${provider}`} loading="lazy" referrerPolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-presentation" allow="encrypted-media; fullscreen; picture-in-picture" allowFullScreen />
+        <LocalizedIframe src={video.embedUrl} title={`วิดีโอ ${provider}`} loading="lazy" referrerPolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-presentation" allow="encrypted-media; fullscreen; picture-in-picture" allowFullScreen />
 
       </figure>;
     }

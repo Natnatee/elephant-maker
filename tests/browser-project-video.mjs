@@ -6,6 +6,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import ts from "typescript";
 import React from "react";
+import { languageMock } from "./language-mock.mjs";
 import { renderToStaticMarkup } from "react-dom/server";
 
 const require = createRequire(import.meta.url);
@@ -20,6 +21,7 @@ function load(file, imports = {}) {
   return testModule.exports;
 }
 const { ProjectDocument } = load("../src/components/project-document.tsx", {
+  "@/components/language-provider": languageMock,
   "@/lib/video": load("../src/lib/video.ts"),
   "./project-markdown": { ProjectMarkdown: () => null },
   "@/lib/submission-types": { projectAssetUrl: () => { throw new Error("Unexpected asset"); } },

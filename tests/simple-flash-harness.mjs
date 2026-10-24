@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { languageMockPlugin } from './language-mock.mjs';
 
 export function transient(name) {
   const entry = (process.env.PATH || '').split(path.delimiter)
@@ -103,7 +104,7 @@ export async function buildHarness({ modal = false, projectId } = {}) {
     stdin: { contents: `import React from 'react'; import {createRoot} from 'react-dom/client'; import ${component} from './src/components/${componentPath}'; const style = document.createElement('style'); style.textContent = ${JSON.stringify(styles)}; document.head.append(style); createRoot(document.getElementById('root')).render(React.createElement(${component}, ${JSON.stringify(modal ? {title: 'Test project', projectId} : {projectId})}));`, resolveDir: process.cwd(), loader: 'tsx' },
     bundle: true, write: false, platform: 'browser', format: 'iife', jsx: 'automatic',
     alias: { '@': path.resolve('src') },
-    plugins: [{ name: 'fake-device-only-at-ui-boundary', setup(build) {
+    plugins: [languageMockPlugin(), { name: 'fake-device-only-at-ui-boundary', setup(build) {
       build.onResolve({ filter: /test-flash-device$/ }, args => args.importer.replaceAll('\\', '/').endsWith('/components/test-flash.tsx') ? { path: 'device', namespace: 'fake' } : undefined);
       build.onLoad({ filter: /.*/, namespace: 'fake' }, () => ({ contents: `
         export async function inspectFlashDevice(port) {

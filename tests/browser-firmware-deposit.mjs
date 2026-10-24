@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import { languageMockPlugin } from './language-mock.mjs';
 import { createHash } from 'node:crypto';
 import { launch, transient, fixture } from './simple-flash-harness.mjs';
 
 const build = await transient('esbuild').build({
   stdin: { contents: `import React from 'react'; import {createRoot} from 'react-dom/client'; import Firmware from './src/components/firmware-readback'; createRoot(document.getElementById('root')).render(<Firmware disabled={false} initialBoardId="" onBusyChange={()=>{}} onAttached={(file,boardId,options)=>{if(window.fail)throw Error("synthetic staging failure");window.prepared={name:file.name,size:file.size,options};window.attached=(window.attached||0)+1}}/>);`, resolveDir: process.cwd(), loader: 'tsx' },
   bundle: true, write: false, platform: 'browser', format: 'iife', jsx: 'automatic', alias: { '@': path.resolve('src') },
-  plugins: [{ name: 'synthetic-only', setup(build) {
+  plugins: [languageMockPlugin(), { name: 'synthetic-only', setup(build) {
     build.onResolve({ filter: /^esptool-js$/ }, () => ({ path: 'serial', namespace: 'mock' }));
     build.onLoad({ filter: /^serial$/, namespace: 'mock' }, () => ({ contents: `export class Transport {async disconnect(){} inWaiting(){return 0}async write(){}async read(){if(!window.resume)await new Promise(r=>window.resume=r);if(this.pos<this.end){const b=new Uint8Array(window.bytes.slice(this.pos,this.pos+4096));this.pos+=4096;return b}return new Uint8Array(window.digests[this.start])}} export class ESPLoader {IS_STUB=true;constructor(o){this.transport=o.transport;o.transport.baudrate=o.baudrate}chip={CHIP_NAME:'ESP32-C3'};async main(){} async detectFlashSize(){return '4MB'}async checkCommand(n,c,r){const v=new DataView(r.buffer);this.transport.start=v.getUint32(0,true);this.transport.pos=this.transport.start;this.transport.end=this.transport.start+v.getUint32(4,true);return 0}async flashMd5sum(){return window.md5}}` }));
     build.onResolve({ filter: /submission-client$/ }, () => ({ path: 'upload', namespace: 'mock' }));

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useLanguage } from "@/components/language-provider";
 import { useEffect, useId, useRef, useState } from "react";
 import { Icon } from "./icons";
 import { type Engagement } from "@/lib/project-engagement";
@@ -28,6 +29,8 @@ function recordView(id: string) {
 }
 
 export function ProjectEngagement({ id, title, compact = false }: { id: string; title: string; compact?: boolean }) {
+  const { t, locale } = useLanguage();
+  const numberLocale = locale === "en" ? "en-GB" : "th-TH";
   const [state, setState] = useState<Engagement | null>(null);
   const [busy, setBusy] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
@@ -104,20 +107,20 @@ export function ProjectEngagement({ id, title, compact = false }: { id: string; 
     closeShare();
   }
   return <div className={compact ? "engagement compact-engagement" : "engagement"}>
-    <div className={compact ? "card-actions" : "engagement-row"} aria-label="การมีส่วนร่วม">
-      <button type="button" className="card-action card-like" aria-label={`ถูกใจ ${title}`} aria-pressed={state?.liked ?? false} disabled={!state || busy} onClick={() => react("like")}><Icon name="like" size={20} />{!compact && <span>ถูกใจ {state?.likes.toLocaleString("th-TH") ?? "—"}</span>}</button>
-      {!compact && <span className="engagement-views" title="นับซ้ำได้หลัง 24 ชั่วโมงต่อเบราว์เซอร์"><Icon name="eye" size={20} /><span>ดู {state?.views.toLocaleString("th-TH") ?? "—"}</span></span>}
-      <button type="button" className="card-action card-bookmark" aria-label={`${state?.bookmarked ? "ยกเลิกบันทึก" : "บันทึก"} ${title}`} aria-pressed={state?.bookmarked ?? false} disabled={!state || busy} onClick={() => react("bookmark")}><Icon name="bookmark" size={20} style={{ fill: state?.bookmarked ? "currentColor" : "none" }} />{!compact && <span>{state?.bookmarked ? "บันทึกแล้ว" : "บันทึก"}</span>}</button>
+    <div className={compact ? "card-actions" : "engagement-row"} aria-label={t("การมีส่วนร่วม")}>
+      <button type="button" className="card-action card-like" aria-label={t("ถูกใจ {title}", { title })} aria-pressed={state?.liked ?? false} disabled={!state || busy} onClick={() => react("like")}><Icon name="like" size={20} /><span aria-live="polite" aria-atomic="true">{!compact && <>{t("ถูกใจ")} </>}{state?.likes.toLocaleString(numberLocale) ?? "—"}</span></button>
+      {!compact && <span className="engagement-views" title={t("นับซ้ำได้หลัง 24 ชั่วโมงต่อเบราว์เซอร์")}><Icon name="eye" size={20} /><span>{t("ดู")} {state?.views.toLocaleString(numberLocale) ?? "—"}</span></span>}
+      <button type="button" className="card-action card-bookmark" aria-label={t(state?.bookmarked ? "ยกเลิกบันทึก {title}" : "บันทึก {title}", { title })} aria-pressed={state?.bookmarked ?? false} disabled={!state || busy} onClick={() => react("bookmark")}><Icon name="bookmark" size={20} style={{ fill: state?.bookmarked ? "currentColor" : "none" }} />{!compact && <span>{state?.bookmarked ? t("บันทึกแล้ว") : t("บันทึก")}</span>}</button>
       {!compact && <div className="engagement-share" ref={shareRoot} onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setShareOpen(false);
       }} onKeyDown={(event) => {
         if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); closeShare(); }
       }}>
-        <button ref={shareToggle} type="button" className="card-action share-toggle" aria-label={`แชร์ ${title}`} aria-haspopup="menu" aria-expanded={shareOpen} aria-controls={shareOpen ? shareId : undefined} onClick={() => {
+        <button ref={shareToggle} type="button" className="card-action share-toggle" aria-label={t("แชร์ {title}", { title })} aria-haspopup="menu" aria-expanded={shareOpen} aria-controls={shareOpen ? shareId : undefined} onClick={() => {
           setShareUrl(new URL(`/projects/${encodeURIComponent(id)}`, window.location.origin).href);
           setShareOpen((open) => !open);
         }}><Icon name="share" size={20} /></button>
-        {shareOpen && <div ref={shareMenu} id={shareId} className="share-menu" role="menu" aria-label="แชร์ผลงาน" onKeyDown={(event) => {
+        {shareOpen && <div ref={shareMenu} id={shareId} className="share-menu" role="menu" aria-label={t("แชร์ผลงาน")} onKeyDown={(event) => {
           const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]'));
           const index = items.indexOf(document.activeElement as HTMLElement);
           let next: number;
@@ -132,10 +135,10 @@ export function ProjectEngagement({ id, title, compact = false }: { id: string; 
           <a role="menuitem" href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`} target="_blank" rel="noopener noreferrer" onClick={closeShare}><span className="share-brand share-facebook" aria-hidden="true">f</span>Facebook</a>
           <a role="menuitem" href={`https://twitter.com/intent/tweet?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(title)}`} target="_blank" rel="noopener noreferrer" onClick={closeShare}><span className="share-brand" aria-hidden="true">𝕏</span>X</a>
           <a role="menuitem" href={`https://social-plugins.line.me/lineit/share?url=${encodeURIComponent(shareUrl)}`} target="_blank" rel="noopener noreferrer" onClick={closeShare}><span className="share-brand share-line" aria-hidden="true">LINE</span>LINE</a>
-          <button type="button" role="menuitem" onClick={copyLink}><Icon name="link" size={20} />Copy Link</button>
+          <button type="button" role="menuitem" onClick={copyLink}><Icon name="link" size={20} />{t("คัดลอกลิงก์")}</button>
         </div>}
       </div>}
     </div>
-    <div role="status" className="engagement-status">{message}{login && <> · <Link href={`/login?next=${encodeURIComponent(typeof window === "undefined" ? "/" : window.location.pathname)}`}>เข้าสู่ระบบ</Link></>}{!state && message && <> · <button type="button" onClick={() => setRetry((value) => value + 1)}>ลองใหม่</button></>}</div>
+    <div role="status" className="engagement-status">{t(message)}{login && <> · <Link href={`/login?next=${encodeURIComponent(typeof window === "undefined" ? "/" : window.location.pathname)}`}>{t("เข้าสู่ระบบ")}</Link></>}{!state && message && <> · <button type="button" onClick={() => setRetry((value) => value + 1)}>{t("ลองใหม่")}</button></>}</div>
   </div>;
 }

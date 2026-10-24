@@ -66,6 +66,35 @@
 - pnpm เตือนลบโฟลเดอร์ SWC 16.4.0 เก่าไม่ได้ แต่ installed Next 16.4.3 และ production build ผ่าน; หาก dev server เดิมยังเปิดอยู่ให้ปิดแล้วเปิดใหม่เพื่อโหลดเวอร์ชันใหม่ ไม่บังคับปิด process ของผู้ใช้
 - ยังไม่ commit/deploy และไม่ได้รัน browser/cloud/hardware E2E
 
+## ระบบสองภาษา TH / EN (2026-10-24)
+
+- เพิ่มปุ่มธง SVG ไทย/อังกฤษพร้อม TH / EN ที่ sidebar และ mobile header; ไทยเป็นค่าเริ่มต้น จำภาษาผ่าน localStorage เฉพาะ preference ไม่เก็บฟอร์มหรือข้อมูลลับ
+- แปลข้อความระบบทั่วเว็บ: เมนู/gallery/บัญชี/auth/submit/คู่มือ/รายละเอียดผลงาน/comments/feedback/engagement/readback/flash รวมสถานะ ข้อผิดพลาดที่รู้จัก และคำเตือนความปลอดภัย
+- ไม่แปล user content, ชื่อผลงาน/คน/ไฟล์ วัสดุหรือข้อความติดต่อ; fixed tags แปลเฉพาะ label ในตัวเลือกโดยคงค่าที่บันทึกเดิม diagnostics และรหัสเทคนิคคงต้นฉบับ
+- สลับภาษาในหน้าเดิม ไม่ reload/remount ไม่ upload/save/flash ไม่สูญเสีย File/object URL/ข้อมูลที่ยังไม่ Deploy
+- เพิ่ม `src/components/language-provider.tsx` และ dictionaries ตามกลุ่มใน `src/lib/i18n/`; ไม่เพิ่ม dependency, route หรือเปลี่ยน API/Auth/DB contracts
+- แก้ hydration mismatch ที่พบจาก production browser test: แต่ละ consumer ใช้ `useSyncExternalStore` พร้อม Thai server snapshot เพื่อรองรับ streamed Suspense ที่ hydrate ช้ากว่า root ไม่ใช้ suppression ปิด warning
+- `<html lang>` ตามภาษาหลัง hydration; วัน/ตัวเลข/รูปแบบราคาเปลี่ยนตาม locale แต่คง THB ส่วน server HTML/SEO metadata/OG ยังใช้ภาษาเริ่มต้น ไม่มี external translation service
+- ตรวจล่าสุด: `pnpm test` **252/252**, typecheck, lint และ build ผ่าน; browser TH/EN จริงผ่าน form/file preservation, input/tag state, English guide, 320–1440px, storage sync/blocked storage และ production RSC/reload/Next navigation โดยไม่มี hydration/runtime error
+- Regression browser harness ของ submission/firmware/project-video/flash ผ่าน 6 ชุดตามผลเอเจนต์ทดสอบ; ไม่ใช่ cloud E2E และไม่แตะฮาร์ดแวร์จริง ไม่มี commit/deploy
+
+## Topbar / Profile menu (2026-10-24)
+
+- ย้ายภาษาและบัญชีจากท้าย sidebar ไปมุมขวาบน เป็น sticky topbar ทั้งคอม/มือถือ คงธีมฟ้าและเมนู sidebar เดิม
+- แสดง avatar จาก profile/OAuth หรืออักษรชื่อเมื่อไม่มีรูป/โหลดรูปไม่ได้ กดเพื่อเปิดชื่อสมาชิกและเมนูบัญชี/ออกจากระบบ; guest เห็นปุ่มเข้าสู่ระบบ
+- Dropdown ปิดด้วย outside click, Escape (คืน focus) และเมื่อ focus ออก; เปิดแล้ว focus ลิงก์บัญชี ไม่เปลี่ยน POST `/auth/signout` หรือ auth flow
+- ปุ่มภาษาเหลือธง SVG มีกรอบมนสีฟ้า พื้นฟ้าแสดงภาษาที่เลือก และระยะห่างระหว่างปุ่ม 12px
+- ตรวจ: tests 252/252, typecheck/lint/build ผ่าน; browser header ทดสอบ member/avatar/fallback/TH-EN/focus/menu bounds ที่ 320–1440px ผ่าน และ i18n regression/production RSC navigation ผ่าน ไม่ได้ submit logout จริงหรือ commit/deploy
+
+## Global navbar / search (2026-10-24)
+
+- รวม search/sort/upload/ภาษา/profile เป็น navbar กลางใน root layout ทุกหน้า; ย้าย toolbar ออกจาก gallery และคงแท็ก/การ์ดเดิม
+- หน้าแรกแชร์ state ผ่าน URL `q`/`sort` และ native history + external-store notification: filter/sort local ไม่ขอข้อมูลใหม่ ไม่ remount/ล้าง selected tags
+- หน้าอื่นเตรียมคำค้น/ลำดับได้โดยไม่เปลี่ยนหน้า จนกด Enter/ไอคอนค้นหาแล้วจึง navigate กลับผลลัพธ์หน้าแรก URL encode คำค้นเสมอ ไม่รับ redirect ภายนอก
+- ตรวจปัญหาเดิมที่ navbar หาย: DOM ใหม่แต่ dev server เสิร์ฟ CSS เก่าซึ่งซ่อน `.mobile-header` บน desktop; แยก class เป็น `site-topbar` แล้วตรวจ live CSS/localhost ว่าตรง source และ navbar แสดงแล้ว
+- มือถือใช้สองแถวความสูง 168px โดยปรับ offset ของเมนู/scroll ตาม header ไม่ล้นหน้าจอ 320–1440px
+- ตรวจล่าสุด: tests **255/255**, typecheck/lint/build ผ่าน; browser member-header และ i18n/global-search ผ่านทั้ง isolated harness, localhost เดิม และ production RSC รวม live query/sort/clear บน Next จริง ไม่มี auth writes หรือ hardware access ไม่ commit/deploy
+
 ## งานถัดไป / ข้อจำกัด
 
 1. ทดสอบ authenticated cloud E2E: สมัคร/ยืนยันอีเมล/Google/recovery → Deploy ไฟล์จริง → อ่าน/ดาวน์โหลด/แก้ไข/cleanup โดยขออนุญาตก่อนสร้างข้อมูลทดสอบ remote

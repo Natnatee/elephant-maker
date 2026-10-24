@@ -1,3 +1,4 @@
+import { T } from "@/components/language-provider";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { connection } from "next/server";
@@ -22,5 +23,5 @@ async function Feed() {
   return <FeedbackChat initial={initial} />;
 }
 export default function Feedback() {
-  return <main className="feedback-page"><header><h1>ฝากถึงผู้พัฒนา</h1><p>บอกปัญหา แนะนำ หรือฝากข้อความถึงเรา ทุกคนอ่านได้</p></header><Suspense fallback={<p role="status">กำลังโหลดข้อความ…</p>}><Feed /></Suspense></main>;
+  return <main className="feedback-page"><header><h1><T text="ฝากถึงผู้พัฒนา" /></h1><p><T text="บอกปัญหา แนะนำ หรือฝากข้อความถึงเรา ทุกคนอ่านได้" /></p></header><Suspense fallback={<p role="status"><T text="กำลังโหลดข้อความ…" /></p>}><Feed /></Suspense></main>;
 }

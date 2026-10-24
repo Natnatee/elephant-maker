@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
+import { languageMockPlugin } from './language-mock.mjs';
 import { transient, launch } from './simple-flash-harness.mjs';
 export { launch };
 export const id = '11111111-1111-4111-8111-111111111111';
@@ -8,7 +9,7 @@ export async function buildHarness() {
   const result = await transient('esbuild').build({
     stdin: { contents: `import React from 'react'; import {createRoot} from 'react-dom/client'; import SubmitForm from './src/components/submit-form'; import {emptySubmission} from './src/lib/submission-types'; window.mount = (record) => createRoot(document.getElementById('root')).render(React.createElement(SubmitForm,{initial:record || {document:emptySubmission('${id}'),status:'draft',updatedAt:null}}));`, resolveDir: process.cwd(), loader: 'tsx' },
     bundle: true, write: false, outdir: 'out', platform: 'browser', format: 'iife', jsx: 'automatic', alias: { '@': path.resolve('src') },
-    plugins: [{ name: 'submission-test-boundaries', setup(build) {
+    plugins: [languageMockPlugin(), { name: 'submission-test-boundaries', setup(build) {
       build.onResolve({filter: /submission-client$/}, () => ({path:'client',namespace:'test'}));
       build.onResolve({filter: /^next\/navigation$/}, () => ({path:'navigation',namespace:'test'}));
       build.onLoad({filter: /.*/,namespace:'test'}, ({path: name}) => ({loader:'js',resolveDir:process.cwd(),contents:name === 'navigation' ? `export function useRouter(){return {replace(url,options){window.testState.navigation.push({type:'replace',url,options});history.replaceState(null,'',url)},push(url){window.testState.navigation.push({type:'push',url})}}}` : `

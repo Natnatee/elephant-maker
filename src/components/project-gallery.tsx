@@ -1,5 +1,8 @@
 "use client";
 
+import { T, useLanguage } from "@/components/language-provider";
+
+
 import Image from "next/image";
 import { useState } from "react";
 
@@ -12,6 +15,7 @@ export type ProjectGalleryProps = {
 };
 
 export function ProjectGallery({ cover, title, contain = false, images = [] }: ProjectGalleryProps) {
+  const { t } = useLanguage();
   const [selectedIndex, setSelectedIndex] = useState(0);
   const items = [{ src: cover, alt: title, kind: "image" as const }, ...images];
   const activeIndex = selectedIndex < items.length ? selectedIndex : 0;
@@ -28,21 +32,21 @@ export function ProjectGallery({ cover, title, contain = false, images = [] }: P
           sizes="100vw"
           className={contain || active.kind === "model" ? "project-gallery-contain" : "project-gallery-cover"}
         />
-        {active.kind === "model" && <span className="project-gallery-label">ชิ้นส่วน 3D</span>}
+        {active.kind === "model" && <span className="project-gallery-label"><T text="ชิ้นส่วน 3D" /></span>}
       </div>
       {images.length > 0 && (
-        <div className="project-gallery-thumbnails" aria-label={`รูปภาพ ${title}`}>
+        <div className="project-gallery-thumbnails" aria-label={t("รูปภาพ {title}", { title })}>
           {items.map((item, index) => (
             <button
               key={`${index}-${item.src}`}
               type="button"
               className={`project-gallery-thumbnail${index === activeIndex ? " selected" : ""}`}
               aria-pressed={index === activeIndex}
-              aria-label={`${item.alt || title}${item.kind === "model" ? " — ชิ้นส่วน 3D" : ""} (${index + 1})`}
+              aria-label={`${item.alt || title}${item.kind === "model" ? t(" — ชิ้นส่วน 3D") : ""} (${index + 1})`}
               onClick={() => setSelectedIndex(index)}
             >
               <Image src={item.src} alt="" fill unoptimized sizes="96px" className="project-gallery-cover" />
-              {item.kind === "model" && <span className="project-gallery-label">ชิ้นส่วน 3D</span>}
+              {item.kind === "model" && <span className="project-gallery-label"><T text="ชิ้นส่วน 3D" /></span>}
             </button>
           ))}
         </div>

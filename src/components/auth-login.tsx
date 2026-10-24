@@ -1,5 +1,6 @@
 "use client";
 
+import { useLanguage } from "@/components/language-provider";
 import { useRef, useState, type FormEvent } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseConfig } from "@/lib/supabase/config";
@@ -21,6 +22,7 @@ function authError(error: { code?: string; status?: number }) {
 }
 
 export default function AuthLogin({ next, error }: { next?: string; error?: string }) {
+  const { t } = useLanguage();
   const [mode, setMode] = useState<Mode>("login");
   const [pending, setPending] = useState<string | null>(null);
   const [message, setMessage] = useState("");
@@ -177,51 +179,51 @@ export default function AuthLogin({ next, error }: { next?: string; error?: stri
       <header className="auth-header">
         <ElephantMark size={56} />
         <p className="auth-brand">ELEPHANT MAKER</p>
-        <h1 id="auth-title">{title}</h1>
-        <p className="auth-subtitle">{subtitle}</p>
+        <h1 id="auth-title">{t(title)}</h1>
+        <p className="auth-subtitle">{t(subtitle)}</p>
       </header>
-      {error && <p role="alert" className="auth-notice auth-error">{error === "signout_failed" ? "ออกจากระบบไม่สำเร็จ กรุณากลับไปหน้าบัญชีแล้วลองอีกครั้ง" : "เข้าสู่ระบบไม่สำเร็จหรือลิงก์หมดอายุ กรุณาลองใหม่"}</p>}
+      {error && <p role="alert" className="auth-notice auth-error">{error === "signout_failed" ? t("ออกจากระบบไม่สำเร็จ กรุณากลับไปหน้าบัญชีแล้วลองอีกครั้ง") : t("เข้าสู่ระบบไม่สำเร็จหรือลิงก์หมดอายุ กรุณาลองใหม่")}</p>}
       {mode !== "forgot" && (
         <>
           <button type="button" disabled={pending !== null} onClick={() => signIn()} className="auth-google">
             <GoogleMark />
-            {pending === "google" ? "กำลังเชื่อมต่อ…" : "ดำเนินการต่อด้วย Google"}
+            {pending === "google" ? t("กำลังเชื่อมต่อ…") : t("ดำเนินการต่อด้วย Google")}
           </button>
-          <div className="auth-divider"><span>หรือใช้อีเมล</span></div>
+          <div className="auth-divider"><span>{t("หรือใช้อีเมล")}</span></div>
         </>
       )}
       <form key={mode} onSubmit={submit}>
         <fieldset disabled={pending !== null} className="auth-fields">
           {mode === "register" && (
             <div className="auth-field">
-              <label htmlFor="auth-name">ชื่อที่แสดง</label>
-              <input id="auth-name" name="name" type="text" autoComplete="name" required maxLength={100} placeholder="ชื่อของคุณ" />
+              <label htmlFor="auth-name">{t("ชื่อที่แสดง")}</label>
+              <input id="auth-name" name="name" type="text" autoComplete="name" required maxLength={100} placeholder={t("ชื่อของคุณ")} />
             </div>
           )}
           <div className="auth-field">
-            <label htmlFor="auth-email">อีเมล</label>
-            <input id="auth-email" name="email" type="email" autoComplete="email" autoCapitalize="none" spellCheck={false} required placeholder="you@example.com" />
+            <label htmlFor="auth-email">{t("อีเมล")}</label>
+            <input id="auth-email" name="email" type="email" autoComplete="email" autoCapitalize="none" spellCheck={false} required placeholder={t("you@example.com")} />
           </div>
           {mode !== "forgot" && (
             <div className="auth-field">
               <div className="auth-label-row">
-                <label htmlFor="auth-password">รหัสผ่าน</label>
-                {mode === "login" && <button type="button" className="auth-link" onClick={() => changeMode("forgot")}>ลืมรหัสผ่าน?</button>}
+                <label htmlFor="auth-password">{t("รหัสผ่าน")}</label>
+                {mode === "login" && <button type="button" className="auth-link" onClick={() => changeMode("forgot")}>{t("ลืมรหัสผ่าน?")}</button>}
               </div>
               <input id="auth-password" ref={passwordInput} name="password" type="password" autoComplete={mode === "register" ? "new-password" : "current-password"} required minLength={mode === "register" ? 8 : undefined} maxLength={mode === "register" ? 128 : undefined} aria-describedby={mode === "register" ? "auth-password-help" : undefined} />
-              {mode === "register" && <p id="auth-password-help" className="auth-help">ใช้รหัสผ่าน 8–128 ตัวอักษร</p>}
+              {mode === "register" && <p id="auth-password-help" className="auth-help">{t("ใช้รหัสผ่าน 8–128 ตัวอักษร")}</p>}
             </div>
           )}
           <button type="submit" className="auth-submit">
-            {pending === mode ? "กำลังดำเนินการ…" : mode === "register" ? "สร้างบัญชี" : mode === "forgot" ? "ส่งลิงก์ตั้งรหัสผ่าน" : "เข้าสู่ระบบ"}
+            {pending === mode ? t("กำลังดำเนินการ…") : mode === "register" ? t("สร้างบัญชี") : mode === "forgot" ? t("ส่งลิงก์ตั้งรหัสผ่าน") : t("เข้าสู่ระบบ")}
           </button>
         </fieldset>
       </form>
-      {message && <p role={failed ? "alert" : "status"} aria-live="polite" className={`auth-notice ${failed ? "auth-error" : "auth-success"}`}>{message}</p>}
+      {message && <p role={failed ? "alert" : "status"} aria-live="polite" className={`auth-notice ${failed ? "auth-error" : "auth-success"}`}>{t(message)}</p>}
       <footer className="auth-footer">
-        {mode !== "forgot" && <span>{mode === "login" ? "ยังไม่มีบัญชี?" : "มีบัญชีแล้ว?"} </span>}
+        {mode !== "forgot" && <span>{mode === "login" ? t("ยังไม่มีบัญชี?") : t("มีบัญชีแล้ว?")} </span>}
         <button type="button" disabled={pending !== null} className="auth-link" onClick={() => changeMode(mode === "login" ? "register" : "login")}>
-          {mode === "login" ? "สมัครสมาชิก" : mode === "forgot" ? "กลับไปเข้าสู่ระบบ" : "เข้าสู่ระบบ"}
+          {mode === "login" ? t("สมัครสมาชิก") : mode === "forgot" ? t("กลับไปเข้าสู่ระบบ") : t("เข้าสู่ระบบ")}
         </button>
       </footer>
     </section>

@@ -1,9 +1,12 @@
 "use client";
 
+import { useLanguage, T } from "@/components/language-provider";
+
 import { useCallback, useId, useRef, useState } from "react";
 import TestFlash from "@/components/test-flash";
 
 export default function ProjectFlash({ title, projectId, preview }: { title: string; projectId?: string; preview?: boolean }) {
+  const { t } = useLanguage();
   const headingId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -58,13 +61,12 @@ export default function ProjectFlash({ title, projectId, preview }: { title: str
             id={headingId}
             tabIndex={-1}
             className="min-w-0 break-words text-2xl font-bold"
-          >
-            ติดตั้ง · {title}
+          ><T text="ติดตั้ง · " />{title}
           </h2>
           <button
             type="button"
             className="button secondary shrink-0 px-3 py-2 disabled:opacity-50"
-            aria-label="ปิดหน้าต่างแฟลช"
+            aria-label={t("ปิดหน้าต่างแฟลช")}
             disabled={isBusy}
             onClick={close}
           >
