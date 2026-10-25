@@ -291,6 +291,8 @@ export type Database = {
     };
     Views: { [_ in never]: never };
     Functions: {
+      notifications_feed: { Args: Record<never, never>; Returns: Json };
+      notifications_mark_read: { Args: { p_id?: string; p_all?: boolean }; Returns: Json };
       project_comments_feed: { Args: { p_project_id: string; p_before?: string }; Returns: Json };
       project_comments_write: { Args: { p_project_id: string; p_action: string; p_body?: string; p_parent_id?: string | null; p_comment_id?: string }; Returns: Json };
       feedback_feed: { Args: { p_before?: string }; Returns: Json };

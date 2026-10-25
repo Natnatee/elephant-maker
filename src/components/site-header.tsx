@@ -7,6 +7,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { ElephantMark, Icon } from "./icons";
 import { SiteSearch } from "./site-search";
+import { NotificationBell } from "./notification-bell";
 
 const navigation = [
   { href: "/#explore", label: "สำรวจโปรเจกต์", icon: "cube" },
@@ -58,7 +59,7 @@ export function SiteHeader() {
     const supabase = createClient();
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!active) return;
-      const user = session?.user;
+      const user = session?.user && !session.user.is_anonymous ? session.user : null;
       const name = user?.user_metadata?.name ?? user?.user_metadata?.full_name;
       setMember(user ? {
         id: user.id,
@@ -175,6 +176,7 @@ export function SiteHeader() {
           <ElephantMark size={36} /><span>ElephantMaker</span>
         </Link>
       </div>
+      {member && <NotificationBell key={`${member.id}:${pathname}`} onOpen={close} />}
       <button ref={toolsToggleRef} type="button" className="mobile-menu-toggle mobile-tools-toggle"
         aria-label={t(toolsOpen ? "ปิดเมนู" : "ค้นหาและบัญชี")} aria-expanded={toolsOpen} aria-controls="mobile-tools"
         onClick={() => { setOpen(false); setAccountPath(null); if (toolsOpen) close(); else setToolsPath(pathname); }}>

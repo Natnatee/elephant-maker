@@ -1,0 +1,25 @@
+.notification-control { position: relative; flex-shrink: 0; }
+.notification-toggle { position: relative; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 1px solid var(--border); border-radius: 9px; color: var(--foreground); background: var(--surface); cursor: pointer; }
+.notification-toggle:hover { background: var(--accent-soft); }
+.notification-badge { position: absolute; right: -5px; top: -6px; min-width: 19px; padding: 1px 4px; border-radius: 12px; background: var(--danger); color: white; font-size: 11px; line-height: 17px; font-weight: 700; }
+.notification-panel { position: absolute; top: calc(100% + 12px); right: 0; width: min(390px, calc(100vw - 24px)); max-height: min(580px, calc(100dvh - 100px)); overflow-y: auto; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: 0 12px 40px rgb(0 0 0 / 16%); z-index: 65; }
+.notification-heading { display: flex; align-items: center; gap: 10px; padding: 16px; border-bottom: 1px solid var(--border); }
+.notification-heading strong { flex: 1; }
+.notification-heading button, .notification-status button { background: none; border: 0; color: var(--brand); cursor: pointer; font: inherit; font-size: 13px; }
+.notification-heading button:disabled { opacity: .5; cursor: default; }
+.notification-panel ul { list-style: none; padding: 0; margin: 0; }
+.notification-item { display: flex; align-items: flex-start; gap: 12px; padding: 16px; color: var(--foreground); text-decoration: none; border-bottom: 1px solid var(--border); }
+.notification-item > svg { flex-shrink: 0; margin-top: 3px; color: var(--brand); }
+.notification-item > span:not(.notification-dot) { display: grid; gap: 5px; min-width: 0; overflow-wrap: anywhere; font-size: 14px; }
+.notification-item.unread { background: var(--accent-soft); }
+.notification-item:hover { background: var(--surface-hover); }
+.notification-item time { color: var(--muted); font-size: 12px; }
+.notification-dot { flex-shrink: 0; width: 8px; height: 8px; margin-top: 8px; border-radius: 50%; background: var(--brand); }
+.notification-status, .notification-footer { padding: 16px; margin: 0; color: var(--muted); font-size: 14px; }
+.notification-footer { text-align: center; font-size: 12px; }
+@media (min-width: 1024px) { .notification-control { order: 1; } }
+@media (max-width: 1023px) {
+  .notification-control { margin-left: auto; }
+  .notification-panel { position: fixed; top: calc(var(--topbar-height) + 8px); right: 12px; }
+  .site-topbar .mobile-tools-toggle { margin-left: 0; }
+}
