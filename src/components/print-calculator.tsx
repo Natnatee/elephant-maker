@@ -10,20 +10,27 @@ import { Icon } from "./icons";
 import { calculatorDefaults, getCalculatorProfileById, listPrinters, nozzleChoices, materialChoices } from "@/lib/print-calculator-profiles";
 import { formatDuration, validateModelFile } from "@/lib/print-estimate";
 import type { OrcaWasmEstimate } from "@/lib/orcawasm-estimate";
+import PrintModelPreview from "./print-model-preview";
 import "./print-calculator.css";
 
 const printers = listPrinters();
 const defaultChoice = printers.find(p => p.id === calculatorDefaults.printerId)!.choices.find(p => p.nozzle === calculatorDefaults.nozzle && p.material === calculatorDefaults.material)!;
+const scales = [0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 5];
 
 export default function PrintCalculator() {
   const { t } = useLanguage();
-  const [printerSearch, setPrinterSearch] = useState("");
   const [profileId, setProfileId] = useState(defaultChoice.profileId);
   const profile = useMemo(() => getCalculatorProfileById(profileId), [profileId]);
   const printer = printers.find(p => p.id === profile.printerId)!;
-  const matchedPrinters = printers.filter(p => p.label.toLocaleLowerCase().includes(printerSearch.trim().toLocaleLowerCase()));
-  const visiblePrinters = matchedPrinters.some(p => p.id === printer.id) ? matchedPrinters : [printer, ...matchedPrinters];
   const [file, setFile] = useState<File | null>(null);
+  const [scale, setScale] = useState(1);
+  const printerDimensions = useMemo(() => {
+    const area = profile.machine.printable_area;
+    const points = (Array.isArray(area) ? area : String(area).split(",")).map(value => String(value).split("x").map(Number));
+    const height = Number(profile.machine.printable_height);
+    if (points.length !== 4 || points.some(point => point.length !== 2 || point.some(value => !Number.isFinite(value))) || !Number.isFinite(height)) return undefined;
+    return { width: Math.max(...points.map(point => point[0])) - Math.min(...points.map(point => point[0])), depth: Math.max(...points.map(point => point[1])) - Math.min(...points.map(point => point[1])), height };
+  }, [profile]);
   const [ironing, setIroning] = useState(true);
   const [printOptions, setPrintOptions] = useState<PrintOptions>({ ...defaultPrintOptions });
   const [pricing, setPricing] = useState<PrintPricingSettings>({ ...defaultPrintPricing });
@@ -70,7 +77,21 @@ export default function PrintCalculator() {
     try {
       const { estimateOrcaWasm } = await import("@/lib/orcawasm-estimate");
       if (abort.signal.aborted) return;
-      const output = await estimateOrcaWasm(file, { profile, support: printOptions.supportMode, printOptions, ironing, signal: abort.signal,
+      let model = file;
+      if (scale !== 1) {
+        if (!printerDimensions) throw new Error("Invalid printer build volume.");
+        setStage("converting");
+        const { loadPrintModelGeometry } = await import("@/lib/print-model-geometry");
+        const { modelsToBinaryStl, validateModelFile } = await import("@/lib/print-estimate");
+        if (abort.signal.aborted) return;
+        const geometry = await loadPrintModelGeometry(file, abort.signal);
+        if (abort.signal.aborted) return;
+        const stl = modelsToBinaryStl(geometry.positions.map((modelPos, index) => ({ name: String(index), modelPos })), printerDimensions, scale);
+        model = new File([stl], "scaled-model.stl", { type: "model/stl" });
+        validateModelFile(model);
+      }
+      if (abort.signal.aborted) return;
+      const output = await estimateOrcaWasm(model, { profile, support: printOptions.supportMode, printOptions, ironing, signal: abort.signal,
         onStage: value => { if (!abort.signal.aborted) setStage(value); },
         onProgress: (value, currentStage) => { if (!abort.signal.aborted) { setProgress(value === null ? null : Math.min(100, Math.max(0, value))); setStage(currentStage); } },
       });
@@ -84,10 +105,8 @@ export default function PrintCalculator() {
     <section className="calculator-card" aria-labelledby="calculator-settings">
       <h2 id="calculator-settings">{t("ตั้งค่าการพิมพ์")}</h2>
       <fieldset disabled={busy || profileLoading} className="calculator-fields"><legend className="sr-only">{t("ตั้งค่าการพิมพ์")}</legend>
-        <label className="calculator-printer-search">{t("ค้นหารุ่นเครื่องพิมพ์")}<input type="search" value={printerSearch} onChange={event => setPrinterSearch(event.target.value)} placeholder={t("พิมพ์ยี่ห้อหรือรุ่น เช่น P1S, SPARKX, U1")} /></label>
-        <p className="calculator-hint" role="status">{t("พบ {count} รุ่นที่รองรับ", { count: matchedPrinters.length })}</p>
         <div className="calculator-selects">
-          <label>{t("เครื่องพิมพ์")}<select value={profile.printerId} onChange={event => selectPrinter(event.target.value)}>{visiblePrinters.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}</select></label>
+          <label>{t("เครื่องพิมพ์")}<select value={profile.printerId} onChange={event => selectPrinter(event.target.value)}>{printers.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}</select></label>
           <label>{t("ขนาดหัวฉีด")}<select value={profile.nozzle} onChange={event => selectNozzle(Number(event.target.value))}>{nozzleChoices.filter(n => printer.choices.some(p => p.nozzle === n)).map(n => <option key={n} value={n}>{n.toFixed(1)} mm</option>)}</select></label>
           <label>{t("วัสดุ")}<select value={profile.material} onChange={event => { setProfileId(printer.choices.find(p => p.nozzle === profile.nozzle && p.material === event.target.value)!.profileId); reset(); }}>{materialChoices.filter(m => printer.choices.some(p => p.nozzle === profile.nozzle && p.material === m)).map(m => <option key={m} value={m}>{m}</option>)}</select></label>
         </div>
@@ -102,12 +121,14 @@ export default function PrintCalculator() {
                   <label>Support<select aria-label="Support" value={printOptions.supportMode} onChange={event => updateOptions({ supportMode: event.target.value as PrintOptions["supportMode"] })}><option value="off">{t("ปิด")}</option><option value="normal">Normal</option><option value="tree">Tree</option></select></label>
                   <CalculatorMemberGate locked={!member && !profileLoading}><label>Brim (mm)<input disabled={!member} type="number" min={0} max={20} step={1} value={printOptions.brimWidth} onChange={event => updateOptions({ brimWidth: Math.min(20, Math.max(0, Number(event.target.value))) })} /></label></CalculatorMemberGate>
                 </div><CalculatorMemberGate locked={!member && !profileLoading}><label className="calculator-check"><input type="checkbox" disabled={!member || !support} checked={printOptions.supportOnBuildPlateOnly} onChange={event => updateOptions({ supportOnBuildPlateOnly: event.target.checked })} />{t("สร้าง Support เฉพาะจากฐาน")}</label></CalculatorMemberGate><p className="calculator-hint">{t("ช่องว่างใช้ค่าจากโปรไฟล์เครื่อง · Brim 0 = ปิด · เปลี่ยนค่าพิมพ์ต้องประเมินใหม่")}</p><p className="calculator-hint">{t("Infill 100% ใช้ Rectilinear อัตโนมัติ")}</p></details>
+        <label className="calculator-scale">{t("สเกลโมเดล")}<select aria-label={t("สเกลโมเดล")} value={scale} onChange={event => { setScale(Number(event.target.value)); reset(); }}>{scales.map(value => <option key={value} value={value}>×{value}</option>)}</select></label>
         <label className="calculator-file"><Icon name="cube" size={30} /><strong>{t("เลือกไฟล์ STL หรือ 3MF")}</strong><span>{t("สูงสุด 20 MiB · ประมวลผลในเครื่องคุณ ไม่อัปโหลดไฟล์")}</span><input type="file" accept=".stl,.3mf" onChange={event => {
           setFile(null); reset(); const selected = event.target.files?.[0];
           if (selected) { try { validateModelFile(selected); setFile(selected); } catch (cause) { setError(cause instanceof Error ? cause.message : t("ประเมินไม่สำเร็จ")); } }
         }} /></label>
       </fieldset>
-      <p className="calculator-hint">{t("โหลดเฉพาะรูปทรงจาก 3MF ไม่ใช้ค่าพิมพ์หรือสีเดิม จัดกลางฐานโดยไม่หมุนหรือย่อขยาย ใช้ได้กับงาน plate เดียว")}</p>
+      <p className="calculator-hint">{t("โหลดเฉพาะรูปทรงจาก 3MF ไม่ใช้ค่าพิมพ์หรือสีเดิม จัดกลางฐานโดยไม่หมุน ใช้ได้กับงาน plate เดียว · สเกลมีผลต่อผลประเมิน")}</p>
+      {file && <PrintModelPreview file={file} scale={scale} printerDimensions={printerDimensions} />}
       <div className="calculator-actions"><button className="button primary" type="button" disabled={busy || profileLoading || !file} onClick={() => void estimate()}><Icon name="clock" size={20} />{t("ประเมินเวลาพิมพ์")}</button>{busy && <button className="button" type="button" onClick={() => controller.current?.abort()}>{t("ยกเลิก")}</button>}</div>
       {busy && <div className="calculator-progress" role="status"><span>{stageLabel} {progress !== null && `${Math.round(progress)}%`}</span><progress max="100" value={progress ?? undefined} /></div>}
       {error && <div className="calculator-error" role="alert"><strong>{t("ประเมินไม่สำเร็จ")}</strong><p>{t(error)}</p><small>{t("ลองไฟล์ STL หรือโมเดลขนาดเล็กลง และใช้ Chrome หรือ Edge บนคอมพิวเตอร์")}</small></div>}

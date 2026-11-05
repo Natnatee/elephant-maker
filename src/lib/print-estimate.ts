@@ -38,11 +38,12 @@ export function modelBounds(objects: readonly ModelObject[]): ModelBounds {
 }
 
 /** All objects move together; relative transforms and millimetre dimensions are preserved. */
-export function modelsToBinaryStl(objects: readonly ModelObject[], bed: { width: number; depth: number; height: number }): ArrayBuffer {
+export function modelsToBinaryStl(objects: readonly ModelObject[], bed: { width: number; depth: number; height: number }, scale = 1): ArrayBuffer {
+  if (!Number.isFinite(scale) || scale < 0.1 || scale > 5) throw new Error("Model scale must be between 0.1× and 5×.");
   const bounds = modelBounds(objects);
   const limits = [bed.width, bed.depth, bed.height];
   if (limits.some(value => !Number.isFinite(value) || value <= 0)) throw new Error("Printer has invalid bed dimensions.");
-  if (bounds.size.some((value, axis) => value > limits[axis] + 1e-5)) throw new Error("Model exceeds the printer build volume; scaling is not applied.");
+  if (bounds.size.some((value, axis) => value * scale > limits[axis] + 1e-5)) throw new Error("Model exceeds the printer build volume at the selected scale.");
   const offset = [(bounds.min[0] + bounds.max[0]) / 2, (bounds.min[1] + bounds.max[1]) / 2, bounds.min[2]];
   const count = objects.reduce((sum, object) => sum + object.modelPos.length / 9, 0);
   const buffer = new ArrayBuffer(84 + count * 50);
@@ -56,7 +57,7 @@ export function modelsToBinaryStl(objects: readonly ModelObject[], bed: { width:
       const normal = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
       const length = Math.hypot(...normal);
       for (let axis = 0; axis < 3; axis++) view.setFloat32(cursor + axis * 4, length ? normal[axis] / length : 0, true);
-      for (let j = 0; j < 9; j++) view.setFloat32(cursor + 12 + j * 4, modelPos[i + j] - offset[j % 3], true);
+      for (let j = 0; j < 9; j++) view.setFloat32(cursor + 12 + j * 4, (modelPos[i + j] - offset[j % 3]) * scale, true);
       cursor += 50;
     }
   }

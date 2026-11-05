@@ -46,6 +46,17 @@ test("combined bounds and binary STL center/ground together without scaling or m
   assert.deepEqual(objects.map(item => item.modelPos), original);
   assert.equal(loaded[0].modelPos[9] - loaded[0].modelPos[0], 30);
 });
+test("uniform scale changes the STL sent to slicing without changing source geometry", async () => {
+  const original = cube();
+  const before = original.modelPos.slice();
+  for (const scale of [0.5, 1, 2]) {
+    const scaled = await loadModel("scaled.stl", modelsToBinaryStl([original], bed, scale));
+    assert.deepEqual(modelBounds(scaled).size, [10 * scale, 10 * scale, 10 * scale]);
+  }
+  assert.deepEqual(original.modelPos, before);
+  assert.throws(() => modelsToBinaryStl([original], { width: 19, depth: 20, height: 20 }, 2), /build volume/);
+  for (const invalid of [0, -1, NaN, Infinity, 0.01, 6]) assert.throws(() => modelsToBinaryStl([original], bed, invalid), /scale/);
+});
 test("public 3MF loader bakes component and build transforms before combined recentering", async () => {
   const xml = `<?xml version="1.0"?><model xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" unit="millimeter"><resources>
     <object id="1" type="model"><mesh><vertices><vertex x="0" y="0" z="0"/><vertex x="10" y="0" z="0"/><vertex x="0" y="10" z="10"/></vertices><triangles><triangle v1="0" v2="1" v3="2"/></triangles></mesh></object>
@@ -57,6 +68,8 @@ test("public 3MF loader bakes component and build transforms before combined rec
   assert.deepEqual(modelBounds(loaded), { min: [15,20,30], max: [55,30,40], size: [40,10,10] });
   const centered = await loadModel("instances.stl", modelsToBinaryStl(loaded, bed));
   assert.deepEqual(modelBounds(centered), { min: [-20,-5,0], max: [20,5,10], size: [40,10,10] });
+  const scaled = await loadModel("instances.stl", modelsToBinaryStl(loaded, bed, 2));
+  assert.deepEqual(modelBounds(scaled).size, [80,20,20]);
 });
 
 test("reject malformed, nonfinite, empty, flat and excessive meshes", () => {

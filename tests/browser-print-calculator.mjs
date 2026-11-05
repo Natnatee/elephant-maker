@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { launch } from './simple-flash-harness.mjs';
+import { zipSync, strToU8 } from 'fflate';
 
 const require = createRequire(import.meta.url);
 const origin = 'http://127.0.0.1:3114';
@@ -66,7 +67,7 @@ try {
         });
       }
       postMessage(message, ...rest) {
-        if (message?.profile) window.calculatorWorkers.requests.push({ profile: message.profile, ironing: message.ironing, support: message.support });
+        if (message?.profile) window.calculatorWorkers.requests.push({ profile: message.profile, ironing: message.ironing, support: message.support, fileName: message.file.name });
         return super.postMessage(message, ...rest);
       }
     };
@@ -102,15 +103,10 @@ try {
   assert.equal(await supportMode.inputValue(), 'tree');
   const options = async index => selects.nth(index).locator('option').evaluateAll(nodes => nodes.map(n => n.value));
   assert.ok((await options(0)).length >= 150, 'Expose only the audited broad model catalog');
-  const printerSearch = root.locator('input[type=search]');
-  for (const term of ['P1S', 'SPARKX', 'Snapmaker U1']) {
-    await printerSearch.fill(term);
-    assert.ok((await selects.nth(0).locator('option').allTextContents()).some(label => label.includes(term)));
-    assert.ok((await options(0)).includes('bambu-a1'), 'Retain the selected printer while filtering');
-  }
-  await printerSearch.fill('no-such-printer-xyz');
-  assert.deepEqual(await options(0), ['bambu-a1']);
-  await printerSearch.clear();
+  assert.equal(await root.locator('input[type=search]').count(), 0);
+  for (const term of ['P1S', 'SPARKX', 'Snapmaker U1']) assert.ok((await selects.nth(0).locator('option').allTextContents()).some(label => label.includes(term)));
+  assert.ok(!(await selects.nth(0).locator('option').allTextContents()).some(label => /H2S/i.test(label)), 'H2S has no audited profile yet');
+  assert.equal(await root.locator('.calculator-scale select').inputValue(), '1');
   assert.deepEqual(await options(1), ['0.2', '0.4', '0.6', '0.8']);
   assert.deepEqual(await options(2), ['PLA', 'PETG']);
   await selects.nth(0).selectOption('elegoo-cc2');
@@ -132,6 +128,35 @@ try {
   }
   await page.setViewportSize({ width: 1280, height: 900 });
   await file.setInputFiles({ name: 'cube.stl', mimeType: 'application/octet-stream', buffer: stl });
+  await root.getByLabel('3D model preview').getByText(/Width: 10\.00 mm/).waitFor();
+  await root.getByLabel('3D model preview').locator('canvas').waitFor();
+  await root.locator('.calculator-scale select').selectOption('2');
+  await root.getByLabel('3D model preview').getByText(/Width: 20\.00 mm/).waitFor();
+  await estimate.click();
+  await root.locator('.calculator-results, .calculator-error').first().waitFor({ timeout: 185000 });
+  assert.equal(await root.locator('.calculator-error').count(), 0, await root.innerText());
+  assert.equal(await page.evaluate(() => window.calculatorWorkers.requests.at(-1).fileName), 'scaled-model.stl');
+  const scaledLayers = await page.evaluate(() => window.calculatorWorkers.results.at(-1).layers);
+  await root.locator('.calculator-scale select').selectOption('1');
+  assert.equal(await root.locator('.calculator-results').count(), 0, 'Changing scale invalidates the old result');
+  await estimate.click();
+  await root.locator('.calculator-results, .calculator-error').first().waitFor({ timeout: 185000 });
+  assert.equal(await root.locator('.calculator-error').count(), 0, await root.innerText());
+  assert.equal(await page.evaluate(() => window.calculatorWorkers.requests.at(-1).fileName), 'cube.stl');
+  assert.ok(scaledLayers > await page.evaluate(() => window.calculatorWorkers.results.at(-1).layers), 'Scaled geometry must produce more sliced layers');
+  const xml = `<?xml version="1.0"?><model xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" unit="millimeter"><resources><object id="1" type="model"><mesh><vertices>${vertices.map(([x,y,z]) => `<vertex x="${x}" y="${y}" z="${z}"/>`).join('')}</vertices><triangles>${faces.map(([a,b,c]) => `<triangle v1="${a}" v2="${b}" v3="${c}"/>`).join('')}</triangles></mesh></object></resources><build><item objectid="1"/></build></model>`;
+  const archive = zipSync({ '3D/3dmodel.model': strToU8(xml) });
+  await file.setInputFiles({ name: 'sample.3mf', mimeType: 'model/3mf', buffer: Buffer.from(archive) });
+  await root.getByLabel('3D model preview').getByText(/Width: 10\.00 mm/).waitFor();
+  await root.getByLabel('3D model preview').locator('canvas').waitFor();
+  await root.locator('.calculator-scale select').selectOption('2');
+  await root.getByLabel('3D model preview').getByText(/Width: 20\.00 mm/).waitFor();
+  await estimate.click();
+  await root.locator('.calculator-results, .calculator-error').first().waitFor({ timeout: 185000 });
+  assert.equal(await root.locator('.calculator-error').count(), 0, await root.innerText());
+  assert.equal(await page.evaluate(() => window.calculatorWorkers.requests.at(-1).fileName), 'scaled-model.stl');
+  await file.setInputFiles({ name: 'cube.stl', mimeType: 'application/octet-stream', buffer: stl });
+  await root.locator('.calculator-scale select').selectOption('1');
   async function run(nozzle) {
     await selects.nth(1).selectOption(String(nozzle));
     assert.equal(await root.locator('.calculator-results').count(), 0, 'Changing nozzle clears previous results');

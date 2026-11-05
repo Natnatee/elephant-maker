@@ -14,8 +14,9 @@
 .calculator-fields { margin: 0; padding: 0; border: 0; min-width: 0; }
 .calculator-selects { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 16px; }
 .calculator-rate-select { grid-template-columns: minmax(0, 1fr); max-width: 360px; }
-.calculator-printer-search, .calculator-selects label { display: grid; gap: 8px; font-size: 14px; font-weight: 600; min-width: 0; }
-.calculator-printer-search input, .calculator-selects select, .calculator-selects input { width: 100%; min-width: 0; border: 1px solid var(--border); padding: 12px; border-radius: 10px; font: inherit; background: var(--surface); color: var(--foreground); }
+.calculator-scale, .calculator-selects label { display: grid; gap: 8px; font-size: 14px; font-weight: 600; min-width: 0; }
+.calculator-scale { max-width: 240px; margin: 18px 0; }
+.calculator-scale select, .calculator-selects select, .calculator-selects input { width: 100%; min-width: 0; border: 1px solid var(--border); padding: 12px; border-radius: 10px; font: inherit; background: var(--surface); color: var(--foreground); }
 .calculator-profile, .calculator-hint { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; margin: 14px 0; }
 .calculator-toggles { display: flex; flex-wrap: wrap; gap: 12px; margin: 22px 0; }
 .calculator-toggles label { display: flex; align-items: center; gap: 12px; border: 1px solid var(--border); border-radius: 12px; padding: 12px 18px; flex: 1; }
