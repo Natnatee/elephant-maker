@@ -38,6 +38,23 @@ function AccountAvatar({ name, src }: { name: string; src: string | null }) {
 
 export function SiteHeader() {
   const pathname = usePathname();
+  useEffect(() => {
+    // COEP belongs to the document, not the current Next.js route. Leaving an
+    // isolated document must reset it before loading YouTube or other embeds.
+    if (typeof window === "undefined" || !window.crossOriginIsolated) return;
+    const navigate = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const anchor = event.target instanceof Element ? event.target.closest("a[href]") : null;
+      if (!(anchor instanceof HTMLAnchorElement) || anchor.hasAttribute("download") || (anchor.target && anchor.target !== "_self")) return;
+      const destination = new URL(anchor.href, window.location.href);
+      if (destination.origin !== window.location.origin || destination.pathname === window.location.pathname) return;
+      event.preventDefault();
+      event.stopPropagation();
+      window.location.assign(destination.href);
+    };
+    document.addEventListener("click", navigate, true);
+    return () => document.removeEventListener("click", navigate, true);
+  }, [pathname]);
   const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const [toolsPath, setToolsPath] = useState<string | null>(null);

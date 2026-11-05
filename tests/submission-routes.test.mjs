@@ -291,7 +291,7 @@ test("completion requires auth/ownership before invoking privileged finalization
 });
 
 function fileRow(kind = "document") {
-  return { id: assetId, project_id: projectId, storage_path: `${ownerId}/${projectId}/${assetId}.${kind === "image" ? "png" : kind === "firmware" ? "bin" : "pdf"}`, name: kind === "image" ? "cover.png" : kind === "firmware" ? "firmware.bin" : "guide.pdf", kind, is_demo: false, sha256: hash, size_bytes: 16 };
+  return { id: assetId, project_id: projectId, storage_path: `${ownerId}/${projectId}/${assetId}.${kind === "image" ? "png" : kind === "firmware" ? "bin" : "pdf"}`, name: kind === "image" ? "cover.png" : kind === "firmware" ? "firmware.bin" : "guide.pdf", kind, mime_type: kind === "image" ? "image/png" : "application/octet-stream", is_demo: false, sha256: hash, size_bytes: 16 };
 }
 
 test("asset GET respects database visibility and signs only project-scoped accessible files", async () => {
@@ -300,7 +300,7 @@ test("asset GET respects database visibility and signs only project-scoped acces
     await assertFailure(await routes.asset.GET(new Request(`${origin}/api/projects/${projectId}/assets/${assetId}`), params()), 404);
     assert.ok(!state.calls.some(([action]) => action === "sign"));
   }
-  for (const kind of ["image", "document", "firmware"]) {
+  for (const kind of ["document", "firmware"]) {
     const row = fileRow(kind);
     const { routes, state } = harness({ files: [row], user: null, project: { id: projectId, owner_id: ownerId, status: "published" } });
     const response = await routes.asset.GET(new Request(`${origin}/api/projects/${projectId}/assets/${assetId}`), params());
@@ -310,9 +310,20 @@ test("asset GET respects database visibility and signs only project-scoped acces
     assert.deepEqual(state.calls.find(([action]) => action === "sign"), ["sign", row.storage_path, 300, kind === "image" ? undefined : { download: row.name }]);
     assert.ok(state.calls.some(([action, table, filters]) => action === "query" && table === "files" && filters.some(([key, value]) => key === "project_id" && value === projectId)));
   }
-  const { routes, state } = harness({ files: [fileRow("image")] });
-  assert.equal((await routes.asset.GET(new Request(`${origin}/?download=1`), params())).status, 303);
-  assert.deepEqual(state.calls.find(([action]) => action === "sign")[3], { download: "cover.png" });
+  for (const download of [false, true]) {
+    const { routes, state } = harness({ files: [fileRow("image")] });
+    const response = await routes.asset.GET(new Request(`${origin}/${download ? "?download=1" : ""}`), params());
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("location"), null);
+    assert.equal(response.headers.get("content-type"), "image/png");
+    assert.equal(response.headers.get("cross-origin-resource-policy"), "same-origin");
+    assert.equal(response.headers.get("cache-control"), download ? "private, no-store" : "private, max-age=60");
+    assert.equal(response.headers.get("vary"), "Cookie");
+    assert.equal((await response.arrayBuffer()).byteLength, 16);
+    assert.ok(!state.calls.some(([action]) => action === "sign"));
+  }
+  const failed = harness({ files: [fileRow("image")], storageError: new Error("private detail") });
+  await assertFailure(await failed.routes.asset.GET(new Request(origin), params()), 503);
 });
 
 test("stored firmware validates package, board capacity, integrity and downloaded size before hashing", async () => {

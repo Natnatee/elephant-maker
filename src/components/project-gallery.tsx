@@ -11,10 +11,11 @@ export type ProjectGalleryProps = {
   cover: string;
   title: string;
   contain?: boolean;
+  unoptimized?: boolean;
   images?: { src: string; alt: string; kind?: "image" | "model" }[];
 };
 
-export function ProjectGallery({ cover, title, contain = false, images = [] }: ProjectGalleryProps) {
+export function ProjectGallery({ cover, title, contain = false, unoptimized = false, images = [] }: ProjectGalleryProps) {
   const { t } = useLanguage();
   const [selectedIndex, setSelectedIndex] = useState(0);
   const items = [{ src: cover, alt: title, kind: "image" as const }, ...images];
@@ -28,8 +29,11 @@ export function ProjectGallery({ cover, title, contain = false, images = [] }: P
           src={active.src}
           alt={active.alt}
           fill
-          unoptimized
-          sizes="100vw"
+          unoptimized={unoptimized}
+          quality={70}
+          loading="eager"
+          fetchPriority="high"
+          sizes="(max-width: 767px) 100vw, (max-width: 1200px) 55vw, 720px"
           className={contain || active.kind === "model" ? "project-gallery-contain" : "project-gallery-cover"}
         />
         {active.kind === "model" && <span className="project-gallery-label"><T text="ชิ้นส่วน 3D" /></span>}
@@ -45,7 +49,7 @@ export function ProjectGallery({ cover, title, contain = false, images = [] }: P
               aria-label={`${item.alt || title}${item.kind === "model" ? t(" — ชิ้นส่วน 3D") : ""} (${index + 1})`}
               onClick={() => setSelectedIndex(index)}
             >
-              <Image src={item.src} alt="" fill unoptimized sizes="96px" className="project-gallery-cover" />
+              <Image src={item.src} alt="" fill unoptimized={unoptimized} quality={60} loading="lazy" sizes="96px" className="project-gallery-cover" />
               {item.kind === "model" && <span className="project-gallery-label"><T text="ชิ้นส่วน 3D" /></span>}
             </button>
           ))}

@@ -23,7 +23,11 @@ export function SiteSearch({ pathname }: { pathname: string }) {
     if (pathname === "/") {
       updateProjectSearch(term, sort);
       document.getElementById("explore")?.scrollIntoView({ block: "start" });
-    } else router.push(projectSearchUrl(term, selectedSort));
+    } else {
+      const destination = projectSearchUrl(term, selectedSort);
+      if (window.crossOriginIsolated) window.location.assign(destination);
+      else router.push(destination);
+    }
   }
   return <form className="topbar-search" role="search" action="/" onSubmit={searchProjects}>
     <div className="search-box">

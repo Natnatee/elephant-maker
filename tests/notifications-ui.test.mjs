@@ -257,7 +257,7 @@ test("anonymous Supabase session does not mount a member-only bell", () => {
     } } }) },
   });
   h.begin(); SiteHeader();
-  const cleanup = h.effects[0]();
+  const cleanup = h.effects[1]();
   try {
     notify("SIGNED_IN", { user: { id: "anonymous-account", is_anonymous: true, user_metadata: {} } });
     h.begin();

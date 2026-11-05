@@ -2,6 +2,14 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   devIndicators: false,
+  images: {
+    formats: ["image/webp"],
+    qualities: [60, 70, 75],
+    deviceSizes: [384, 640, 750, 1080, 1280, 1920],
+    imageSizes: [64, 96, 192, 256],
+    // Keep published-image cache lifetimes bounded if a creator unpublishes.
+    minimumCacheTTL: 60,
+  },
   async headers() {
     const isolated = [
       { key: "Cross-Origin-Opener-Policy", value: "same-origin" },

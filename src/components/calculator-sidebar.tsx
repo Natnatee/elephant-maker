@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import Link from "next/link";
+
 import Image from "next/image";
 import { T } from "./language-provider";
 import { getProjectBySlug, getProfileById } from "@/lib/data";
@@ -15,10 +15,10 @@ async function FeaturedProject() {
   const has3d = Boolean(project.content?.modelIds.length);
   const forSale = isSalePrice(project.content?.salePrice);
   return <article className="project-card calculator-featured-project">
-    <Link href={`/projects/${project.slug}`} className="project-card-link"><div className="card-image">
-      {project.cover ? <Image src={project.cover} alt={project.title} fill sizes="(max-width: 599px) 100vw, 280px" crossOrigin="anonymous" unoptimized className="object-cover" /> : <span className="muted"><T text="ยังไม่มีภาพปก" /></span>}
+    <a href={`/projects/${project.slug}`} className="project-card-link"><div className="card-image">
+      {project.cover ? <Image src={project.cover} alt={project.title} fill sizes="(max-width: 599px) 100vw, 280px" quality={60} loading="lazy" className="object-cover" /> : <span className="muted"><T text="ยังไม่มีภาพปก" /></span>}
       {(hasFlash || has3d || forSale) && <div className="card-capabilities">{hasFlash && <span>Flash</span>}{has3d && <span>3D</span>}{forSale && <span className="card-sale-badge"><span className="sr-only"><T text="มีจำหน่าย" /></span><T text="$" /></span>}</div>}
-    </div><div className="card-body"><h3>{project.title}</h3></div></Link>
+    </div><div className="card-body"><h3>{project.title}</h3></div></a>
     {owner && <div className="card-footer"><p className="card-author">{owner.name}</p></div>}
   </article>;
 }

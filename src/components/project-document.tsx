@@ -1,9 +1,10 @@
+import Image from "next/image";
 import { T, LocalizedIframe } from "@/components/language-provider";
 import { parseVideoUrl } from "@/lib/video";
 import { ProjectMarkdown } from "./project-markdown";
 import { projectAssetUrl, type SubmissionDocument } from "@/lib/submission-types";
 
-export function ProjectDocument({ projectId, document, resolveAsset }: { projectId: string; document: SubmissionDocument; resolveAsset?: (id: string) => { name: string; kind: string; url: string } | undefined }) {
+export function ProjectDocument({ projectId, document, resolveAsset, optimizeImages = false }: { projectId: string; document: SubmissionDocument; optimizeImages?: boolean; resolveAsset?: (id: string) => { name: string; kind: string; url: string } | undefined }) {
   return <>{document.blocks.map((block) => {
     if (block.type === "text") return <ProjectMarkdown key={block.id} content={block.text} />;
     if (block.type === "video") {
@@ -19,9 +20,11 @@ export function ProjectDocument({ projectId, document, resolveAsset }: { project
     if (!asset) return null;
     const url = "url" in asset ? asset.url : projectAssetUrl(projectId, asset.id);
     if (asset.kind === "image") return <figure key={block.id}>
-      {/* The asset endpoint redirects to a private, short-lived signed URL. */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={url} alt={asset.name} loading="lazy" className="h-auto w-full rounded-lg" />
+
+      {optimizeImages && !resolveAsset ? <Image src={url} alt={asset.name} width={1200} height={900} sizes="(max-width: 767px) 100vw, 800px" quality={70} loading="lazy" className="h-auto w-full rounded-lg" /> :
+        // Draft and local blob images must retain the browser's authentication.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={url} alt={asset.name} loading="lazy" decoding="async" className="h-auto w-full rounded-lg" />}
       <figcaption className="muted text-sm">{asset.name}</figcaption>
     </figure>;
     return <div key={block.id} className="my-4">

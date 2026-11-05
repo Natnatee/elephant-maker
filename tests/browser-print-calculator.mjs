@@ -79,6 +79,12 @@ try {
   await page.locator('.site-sidebar a[href="/print-estimate"]').click();
   await page.waitForURL(`${origin}/print-estimate`);
   assert.equal(await page.evaluate(() => crossOriginIsolated), true, 'Sidebar must perform full isolated navigation');
+  await page.locator('.site-sidebar a[href="/#explore"]').click();
+  await page.waitForURL(`${origin}/#explore`);
+  assert.equal(await page.evaluate(() => crossOriginIsolated), false, 'Leaving calculator must load a non-isolated document');
+  await page.locator('.site-sidebar a[href="/print-estimate"]').click();
+  await page.waitForURL(`${origin}/print-estimate`);
+  assert.equal(await page.evaluate(() => crossOriginIsolated), true, 'Returning to calculator restores isolation');
   const root = page.locator('.print-calculator');
   const settingsCard = root.locator('[aria-labelledby="calculator-settings"]');
     const selects = settingsCard.locator('.calculator-fields > .calculator-selects select'), toggles = root.locator('.calculator-toggles input[type=checkbox]'), file = root.locator('input[type=file]');
