@@ -104,7 +104,8 @@ Deno.serve(async req => {
         for (const row of pending) {
           if (!uuid(row.id) || typeof row.path !== "string" || !new RegExp(`^${user.id}/${projectId}/${row.id}\\.(jpg|jpeg|png|webp|bin|stl|3mf|zip|pdf)$`).test(row.path)) throw new Failure(503);
         }
-        const { error: removeError } = await admin.storage.from(BUCKET).remove(pending.map(row => row.path));
+        const paths = pending.flatMap(row => [row.path, /\.(jpg|jpeg|png|webp)$/.test(row.path) ? `${row.path}.thumb.webp` : null].filter((path): path is string => path !== null));
+        const { error: removeError } = await admin.storage.from(BUCKET).remove(paths);
         if (removeError) throw new Failure(503);
         const { error: markError } = await admin.from("retired_project_assets").update({ storage_removed_at: new Date().toISOString() }).eq("project_id", projectId).in("id", pending.map(row => row.id)).is("storage_removed_at", null);
         if (markError) throw new Failure(503);

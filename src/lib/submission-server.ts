@@ -143,6 +143,17 @@ export async function prepareAssetUpload(projectId: string, input: Record<string
   return { id, path, token: data.token, mimeType: spec.mimeType };
 }
 
+export async function prepareAssetThumbnail(projectId: string, input: Record<string, unknown>) {
+  if (!isProjectId(projectId) || !isProjectId(input.id) || typeof input.path !== "string" || !new RegExp(`^[0-9a-f-]{36}/${projectId}/${input.id}\\.(jpg|jpeg|png|webp)$`).test(input.path)) throw new SubmissionError("ข้อมูลภาพย่อไม่ถูกต้อง");
+  const { supabase, user } = await memberContext();
+  await ensureOwnedProject(supabase, user.id, projectId);
+  if (!input.path.startsWith(`${user.id}/${projectId}/`)) throw new SubmissionError("ไม่พบผลงาน", 404);
+  const path = `${input.path}.thumb.webp`;
+  const { data, error } = await supabase.storage.from(ASSET_BUCKET).createSignedUploadUrl(path, { upsert: true });
+  if (error || !data) throw new SubmissionError("เตรียมอัปโหลดภาพย่อไม่สำเร็จ", 503);
+  return { path, token: data.token };
+}
+
 export async function completeAssetUpload(projectId: string, input: Record<string, unknown>) {
   const spec = uploadSpec(input.name, input.kind, input.size);
   if (!isProjectId(input.id)) throw new SubmissionError("ข้อมูลไฟล์ไม่ถูกต้อง");

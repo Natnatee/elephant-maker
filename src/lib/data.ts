@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import type { Database, Json } from "@/lib/supabase/database.types";
 import type { Project, ProjectDetails, ProjectStatus, Profile, Tag } from "@/lib/types";
 import { validateSubmissionDocument } from "@/lib/submission-validation";
-import { projectAssetUrl, type SubmissionDocument } from "@/lib/submission-types";
+import { projectAssetUrl, projectThumbnailUrl, type SubmissionDocument } from "@/lib/submission-types";
 
 type Row = Database["public"]["Tables"]["projects"]["Row"];
 type ContentProject = Project & { content?: SubmissionDocument };
@@ -16,6 +16,7 @@ function document(value: Json, id: string): SubmissionDocument | undefined {
 }
 
 function mapProject(row: Row, content = document(row.content_data, row.id)): ContentProject {
+  const coverAsset = content?.assets.find((asset) => asset.id === content.coverId && asset.kind === "image");
   const images = content ? [...new Set([content.coverId, ...content.galleryIds])].flatMap((id) => {
     const asset = content.assets.find((asset) => asset.id === id && asset.kind === "image");
     return asset ? [{ src: projectAssetUrl(row.id, asset.id), alt: asset.name }] : [];
@@ -23,7 +24,7 @@ function mapProject(row: Row, content = document(row.content_data, row.id)): Con
   return {
     id: row.id, slug: row.id, title: content?.title ?? row.title, summary: content?.summary ?? row.summary,
     highlight: content?.highlight ?? "",
-        category: content?.category || row.category, cover: images[0]?.src ?? "", images: images.slice(1),
+        category: content?.category || row.category, cover: images[0]?.src ?? "", coverThumbnail: coverAsset ? projectThumbnailUrl(row.id, coverAsset.id) : "", images: images.slice(1),
     ownerId: row.owner_id, status: row.status, readiness: row.readiness ?? "showcase",
     budget: row.budget ?? 0, durationMinutes: row.duration_minutes ?? 0, difficulty: row.difficulty ?? "beginner",
     skills: row.skills ?? [], safetyNotes: row.safety_notes ?? [], publishedAt: row.published_at, featured: row.featured ?? false,

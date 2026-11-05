@@ -23,6 +23,8 @@ const content = loadModule("../src/lib/project-content.ts");
 const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const projectId = uuid(1);
 const ownerId = uuid(2);
+globalThis.createImageBitmap ??= async () => ({ width: 1, height: 1, close() {} });
+globalThis.document ??= { createElement: () => ({ getContext: () => ({ drawImage() {} }), toBlob(callback) { callback(new Blob(["synthetic-webp"], { type: "image/webp" })); } }) };
 function asset(n, name = "cover.png", kind = "image") {
   const spec = uploadSpec(name, kind, 16);
   return { id: uuid(n), name, kind, size: spec.size, mimeType: spec.mimeType,
@@ -275,7 +277,7 @@ test("client saves validated documents with same-origin/no-store and uploads pre
   t.mock.method(globalThis, "fetch", async (url, options) => {
     const body = JSON.parse(options.body);
     calls.push({ url, options, body });
-    return Response.json(body.action === "prepare" ? prepared : body.action === "complete" ? asset(3) : { document: body.document, status: "draft", updatedAt: null });
+    return Response.json(body.action === "prepare" ? prepared : body.action === "prepare-thumbnail" ? { path: `${prepared.path}.thumb.webp`, token: "thumb-token" } : body.action === "complete" ? asset(3) : { document: body.document, status: "draft", updatedAt: null });
   });
   const client = loadModule("../src/lib/submission-client.ts", {
     "./submission-types": types, "./submission-validation": validation,
@@ -300,8 +302,11 @@ test("client saves validated documents with same-origin/no-store and uploads pre
   assert.equal(uploaded.type, "image/png");
   assert.deepEqual(await uploaded.arrayBuffer(), await file.arrayBuffer());
   assert.deepEqual(calls[2].upload, [prepared.path, prepared.token, uploaded, { contentType: "image/png", cacheControl: "300", upsert: false }]);
-  assert.equal(calls[3].body.action, "complete");
+  assert.equal(calls[3].body.action, "prepare-thumbnail");
   assert.equal(calls[3].body.path, prepared.path);
+  assert.equal(calls[4].upload[0], `${prepared.path}.thumb.webp`);
+  assert.equal(calls[4].upload[3].contentType, "image/webp");
+  assert.equal(calls[5].body.action, "complete");
   assert.equal(types.projectAssetUrl(projectId, uuid(3), true), `/api/projects/${projectId}/assets/${uuid(3)}?download=1`);
 });
 
@@ -331,6 +336,7 @@ test("real Storage SDK multipart uses canonical MIME and unchanged bytes regardl
     ["cover.png", "image", "image/png", ["image/png"]],
   ]) for (const type of browserTypes) {
     const actions = [];
+    let storageUploads = 0;
     const file = new File([bytes], name, { type });
     const spec = uploadSpec(name, kind, file.size);
     const prepared = { id: uuid(3), path: `${ownerId}/${projectId}/${uuid(3)}.${spec.extension}`, token: "test-token", mimeType: mime };
@@ -342,23 +348,24 @@ test("real Storage SDK multipart uses canonical MIME and unchanged bytes regardl
         actions.push("storage");
         assert.ok(options.body instanceof FormData);
         const part = options.body.get("");
-        assert.equal(part.type, mime, `${name}: browser MIME ${type}`);
-        assert.deepEqual(new Uint8Array(await part.arrayBuffer()), bytes);
-        assert.equal(options.body.get("cacheControl"), "300");
-        assert.equal(new Headers(options.headers).get("x-upsert"), "false");
+        const thumbnail = kind === "image" && storageUploads++ === 1;
+        assert.equal(part.type, thumbnail ? "image/webp" : mime, `${name}: browser MIME ${type}`);
+        if (!thumbnail) assert.deepEqual(new Uint8Array(await part.arrayBuffer()), bytes);
+        assert.equal(options.body.get("cacheControl"), thumbnail ? "31536000" : "300");
+        assert.equal(new Headers(options.headers).get("x-upsert"), thumbnail ? "true" : "false");
         return Response.json({ Key: `project-assets/${prepared.path}` });
       } },
     });
     t.mock.method(globalThis, "fetch", async (_url, options) => {
       const body = JSON.parse(options.body);
       actions.push(body.action);
-      return Response.json(body.action === "prepare" ? prepared : expected);
+      return Response.json(body.action === "prepare" ? prepared : body.action === "prepare-thumbnail" ? { path: `${prepared.path}.thumb.webp`, token: "thumb-token" } : expected);
     });
     const client = loadModule("../src/lib/submission-client.ts", {
       "./submission-validation": validation, "./supabase/client": { createClient: () => sdk },
     });
     assert.deepEqual(await client.uploadSubmissionAsset(projectId, file, kind), expected);
-    assert.deepEqual(actions, ["prepare", "storage", "complete"]);
+    assert.deepEqual(actions, kind === "image" ? ["prepare", "storage", "prepare-thumbnail", "storage", "complete"] : ["prepare", "storage", "complete"]);
     assert.equal(file.type, type);
     t.mock.restoreAll();
   }
@@ -388,6 +395,7 @@ test("upload retries finalize on the same path without retransferring successful
   t.mock.method(globalThis, "fetch", async (_url, options) => {
     const body = JSON.parse(options.body); actions.push(body.action);
     if (body.action === "prepare") return Response.json(prepared);
+    if (body.action === "prepare-thumbnail") return Response.json({ path: `${prepared.path}.thumb.webp`, token: "thumb-token" });
     if (failComplete) return Response.json({ error: "finalizer unavailable" }, { status: 503 });
     assert.equal(body.path, prepared.path); return Response.json(asset(3));
   });
@@ -400,8 +408,8 @@ test("upload retries finalize on the same path without retransferring successful
   failComplete = false;
   assert.deepEqual(await client.uploadSubmissionAsset(projectId, file, "image"), asset(3));
   await client.uploadSubmissionAsset(projectId, file, "image");
-  assert.equal(transfers, 1);
-  assert.deepEqual(actions, ["prepare", "complete", "complete"]);
+  assert.equal(transfers, 2, "original and thumbnail upload once each across a finalize retry");
+  assert.deepEqual(actions, ["prepare", "prepare-thumbnail", "complete", "complete"]);
 });
 
 test("staged local metadata validates references without fabricated remote paths and never passes server validation", () => {

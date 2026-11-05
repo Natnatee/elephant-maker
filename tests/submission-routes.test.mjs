@@ -133,6 +133,24 @@ function harness(options = {}) {
     firmware: loadModule("../src/app/api/projects/[id]/firmware/route.ts", imports),
   } };
 }
+test("thumbnail upload capability is owner-scoped and only accepts the asset's own image path", async () => {
+  const { server, state, db } = harness();
+  const path = `${ownerId}/${projectId}/${assetId}.png`;
+  const prepared = await server.prepareAssetThumbnail(projectId, { id: assetId, path });
+  assert.deepEqual(prepared, { path: `${path}.thumb.webp`, token: "test-upload-token" });
+  assert.deepEqual(state.calls.find(call => call[0] === "prepare"), ["prepare", prepared.path, { upsert: true }]);
+  await assert.rejects(server.prepareAssetThumbnail(projectId, { id: assetId, path: `${uuid(99)}/${projectId}/${assetId}.png` }), /ข้อมูลภาพย่อไม่ถูกต้อง|ไม่พบผลงาน/);
+  db.auth.getUser = async () => ({ data: { user: null }, error: null });
+  await assert.rejects(server.prepareAssetThumbnail(projectId, { id: assetId, path }), /กรุณาเข้าสู่ระบบ/);
+});
+test("cover thumbnail endpoint serves the stored WebP sidecar without changing the original asset", async () => {
+  const { routes, state } = harness({ project: { id: projectId, owner_id: ownerId, status: "published", content_data: {} }, files: [{ id: assetId, project_id: projectId, storage_path: `${ownerId}/${projectId}/${assetId}.jpg`, name: "cover.jpg", kind: "image", is_demo: false, mime_type: "image/jpeg" }] });
+  const response = await routes.asset.GET(new Request(`${origin}/api/projects/${projectId}/assets/${assetId}?thumbnail=1`), params());
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("content-type"), "image/webp");
+  assert.equal(response.headers.get("cache-control"), "private, max-age=86400");
+  assert.deepEqual(state.calls.filter(call => call[0] === "download").map(call => call[1]), [`${ownerId}/${projectId}/${assetId}.jpg.thumb.webp`]);
+});
 test("sale price survives Save/Deploy RPC, editor reload and public/preview reads", async () => {
   const { server, state, db } = harness();
   const cover = { id: assetId, name: "cover.png", kind: "image", size: 16, mimeType: "image/png", path: `${ownerId}/${projectId}/${assetId}.png`, sha256: null };
@@ -317,7 +335,7 @@ test("asset GET respects database visibility and signs only project-scoped acces
     assert.equal(response.headers.get("location"), null);
     assert.equal(response.headers.get("content-type"), "image/png");
     assert.equal(response.headers.get("cross-origin-resource-policy"), "same-origin");
-    assert.equal(response.headers.get("cache-control"), download ? "private, no-store" : "private, max-age=60");
+    assert.equal(response.headers.get("cache-control"), download ? "private, no-store" : "private, max-age=86400");
     assert.equal(response.headers.get("vary"), "Cookie");
     assert.equal((await response.arrayBuffer()).byteLength, 16);
     assert.ok(!state.calls.some(([action]) => action === "sign"));

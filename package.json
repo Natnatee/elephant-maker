@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "prepare:orcawasm": "node scripts/prepare-orcawasm.mjs",
     "prepare:print-estimate": "node scripts/prepare-print-estimate.mjs",
+    "generate:cover-thumbnails": "node scripts/generate-cover-thumbnails.mjs",
     "prepare:test-flash": "node scripts/prepare-test-flash.mjs",
     "test": "node --test tests/project-sale-ui.test.mjs tests/print-profile-backend.test.mjs tests/print-calculator-profiles.test.mjs tests/orcawasm.test.mjs tests/print-estimate.test.mjs tests/notifications.test.mjs tests/notifications-ui.test.mjs tests/project-search.test.mjs tests/i18n.test.mjs tests/project-rendering.test.mjs tests/firmware-profiles.test.mjs tests/firmware-readback.test.mjs tests/project-comments.test.mjs tests/feedback.test.mjs tests/project-engagement.test.mjs tests/submissions.test.mjs tests/submission-staging.test.mjs tests/submission-routes.test.mjs tests/asset-finalizer.test.mjs tests/supabase.test.mjs tests/auth.test.mjs tests/test-flash.test.mjs tests/test-flash-device.test.mjs tests/test-flash-local.test.mjs tests/flash-boards.test.mjs"
   },
@@ -22,6 +23,7 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-markdown": "^10.1.0",
+    "sharp": "^0.35.5",
     "spark-md5": "^3.0.2",
     "three": "^0.160.1",
     "three-slicer": "0.4.1",

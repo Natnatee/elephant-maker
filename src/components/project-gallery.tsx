@@ -15,7 +15,7 @@ export type ProjectGalleryProps = {
   images?: { src: string; alt: string; kind?: "image" | "model" }[];
 };
 
-export function ProjectGallery({ cover, title, contain = false, unoptimized = false, images = [] }: ProjectGalleryProps) {
+export function ProjectGallery({ cover, title, contain = false, unoptimized = true, images = [] }: ProjectGalleryProps) {
   const { t } = useLanguage();
   const [selectedIndex, setSelectedIndex] = useState(0);
   const items = [{ src: cover, alt: title, kind: "image" as const }, ...images];

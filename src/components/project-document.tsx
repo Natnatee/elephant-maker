@@ -21,7 +21,7 @@ export function ProjectDocument({ projectId, document, resolveAsset, optimizeIma
     const url = "url" in asset ? asset.url : projectAssetUrl(projectId, asset.id);
     if (asset.kind === "image") return <figure key={block.id}>
 
-      {optimizeImages && !resolveAsset ? <Image src={url} alt={asset.name} width={1200} height={900} sizes="(max-width: 767px) 100vw, 800px" quality={70} loading="lazy" className="h-auto w-full rounded-lg" /> :
+      {optimizeImages && !resolveAsset ? <Image src={url} alt={asset.name} width={1200} height={900} sizes="(max-width: 767px) 100vw, 800px" quality={70} unoptimized loading="lazy" className="h-auto w-full rounded-lg" /> :
         // Draft and local blob images must retain the browser's authentication.
         // eslint-disable-next-line @next/next/no-img-element
         <img src={url} alt={asset.name} loading="lazy" decoding="async" className="h-auto w-full rounded-lg" />}

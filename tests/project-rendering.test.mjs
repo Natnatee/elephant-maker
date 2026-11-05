@@ -104,9 +104,9 @@ test("article images optimize only public content and preserve authenticated/loc
   const document = { assets: [{ id: "photo", name: "photo.png", kind: "image" }], blocks: [{ id: "image", type: "image", assetId: "photo" }] };
   const render = props => renderToStaticMarkup(React.createElement(ProjectDocument, { projectId: "test", document, ...props }));
   const publicHtml = render({ optimizeImages: true });
-  assert.match(publicHtml, /\/_next\/image\?/);
+  assert.doesNotMatch(publicHtml, /\/_next\/image\?/);
+  assert.match(publicHtml, /src="\/api\/projects\/test\/assets\/photo"/);
   assert.match(publicHtml, /loading="lazy"/);
-  assert.match(publicHtml, /srcSet=/);
   assert.doesNotMatch(render({}), /\/_next\/image\?/);
   assert.doesNotMatch(render({ optimizeImages: true, resolveAsset: () => ({ name: "local.png", kind: "image", url: "blob:local-preview" }) }), /\/_next\/image\?/);
 });

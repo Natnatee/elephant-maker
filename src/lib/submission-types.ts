@@ -46,3 +46,7 @@ export function emptySubmission(id: string): SubmissionDocument {
 export function projectAssetUrl(projectId: string, assetId: string, download = false): string {
   return `/api/projects/${encodeURIComponent(projectId)}/assets/${encodeURIComponent(assetId)}${download ? "?download=1" : ""}`;
 }
+
+export function projectThumbnailUrl(projectId: string, assetId: string): string {
+  return `/api/projects/${encodeURIComponent(projectId)}/assets/${encodeURIComponent(assetId)}?thumbnail=1`;
+}

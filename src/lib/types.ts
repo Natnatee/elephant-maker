@@ -17,6 +17,7 @@ export interface Project {
   references?: { label: string; url: string }[];
   category: Category;
   cover: string;
+  coverThumbnail?: string;
   images?: { src: string; alt: string; kind?: "image" | "model" }[];
   ownerId: string;
   status: ProjectStatus;

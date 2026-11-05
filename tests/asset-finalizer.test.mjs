@@ -270,7 +270,7 @@ test("Edge cleanup drains reference-checked tombstones, never all requested IDs"
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { cleaned: true });
   assert.deepEqual(state.calls.find(([action]) => action === "rpc"), ["rpc", "cleanup_project_assets", { p_owner_id: ownerId, p_project_id: projectId, p_asset_ids: [assetId, uuid(4)] }]);
-  assert.deepEqual(state.calls.find(([action]) => action === "remove"), ["remove", [path]]);
+  assert.deepEqual(state.calls.find(([action]) => action === "remove"), ["remove", [path, `${path}.thumb.webp`]]);
   assert.ok(state.calls.findIndex(([action]) => action === "rpc") < state.calls.findIndex(([action]) => action === "remove"));
   const protectedOnly = harness({ cleanupRows: [] });
   assert.equal((await protectedOnly.handler(request({ action: "cleanup", projectId, assetIds: [assetId] }))).status, 200);
@@ -328,7 +328,7 @@ test("Edge retries failed physical removal from tombstones with empty IDs and no
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { cleaned: true });
   noRpc(state);
-  assert.deepEqual(state.calls.find(([action]) => action === "remove"), ["remove", [path]]);
+  assert.deepEqual(state.calls.find(([action]) => action === "remove"), ["remove", [path, `${path}.thumb.webp`]]);
   assert.ok(Number.isFinite(Date.parse(state.tombstones[0].storage_removed_at)));
   const mark = state.calls.find(([action]) => action === "mark");
   assert.deepEqual(mark[1], [["project_id", projectId], ["storage_removed_at", null]]);
@@ -360,8 +360,8 @@ test("Edge empty IDs drain only pending project tombstones in batches, including
   assert.equal((await handler(request({ action: "cleanup", projectId, assetIds: [] }))).status, 200);
   noRpc(state);
   const removes = state.calls.filter(([action]) => action === "remove");
-  assert.deepEqual(removes.map(call => call[1].length), [100, 5]);
-  assert.deepEqual(removes.flatMap(call => call[1]), pending.map(row => row.path));
+  assert.deepEqual(removes.map(call => call[1].length), [200, 10]);
+  assert.deepEqual(removes.flatMap(call => call[1]), pending.flatMap(row => [row.path, `${row.path}.thumb.webp`]));
   assert.ok(state.tombstones.slice(0, 105).every(row => row.storage_removed_at));
   assert.equal(state.tombstones[105].storage_removed_at, null);
   assert.equal(state.tombstones[106].storage_removed_at, ignored[1].storage_removed_at);

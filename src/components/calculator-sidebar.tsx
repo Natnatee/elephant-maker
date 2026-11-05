@@ -16,7 +16,7 @@ async function FeaturedProject() {
   const forSale = isSalePrice(project.content?.salePrice);
   return <article className="project-card calculator-featured-project">
     <a href={`/projects/${project.slug}`} className="project-card-link"><div className="card-image">
-      {project.cover ? <Image src={project.cover} alt={project.title} fill sizes="(max-width: 599px) 100vw, 280px" quality={60} loading="lazy" className="object-cover" /> : <span className="muted"><T text="ยังไม่มีภาพปก" /></span>}
+      {project.cover ? <Image src={project.coverThumbnail || project.cover} alt={project.title} fill sizes="(max-width: 599px) 100vw, 280px" quality={60} unoptimized loading="lazy" className="object-cover" /> : <span className="muted"><T text="ยังไม่มีภาพปก" /></span>}
       {(hasFlash || has3d || forSale) && <div className="card-capabilities">{hasFlash && <span>Flash</span>}{has3d && <span>3D</span>}{forSale && <span className="card-sale-badge"><span className="sr-only"><T text="มีจำหน่าย" /></span><T text="$" /></span>}</div>}
     </div><div className="card-body"><h3>{project.title}</h3></div></a>
     {owner && <div className="card-footer"><p className="card-author">{owner.name}</p></div>}
