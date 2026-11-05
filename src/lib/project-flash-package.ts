@@ -1,3 +1,4 @@
+import { getFlashBoard, type FlashBoardId, type FirmwareChip } from "./flash-boards";
 import { safeFlashError } from "./flash-diagnostics";
 import type { LocalTestFlashManifest } from "./test-flash-local";
 import { validateTestFlashPackage, type TestFlashPackage } from "./test-flash-package";
@@ -6,14 +7,15 @@ import { verifyPackageIntegrity } from "./test-flash-device";
 export type ProjectFlashPackage = {
   bytes: Uint8Array;
   info: TestFlashPackage;
+  boardId?: FlashBoardId;
 };
 
 type ProjectFirmwareManifest = {
   id: string;
   name: string;
-  chip: "ESP32-C3" | "ESP32";
-  board: "ESP32-C3 SuperMini" | "ESP32-CYD";
-  boardId: "esp32-c3-supermini" | "esp32-cyd";
+  chip: FirmwareChip;
+  board: string;
+  boardId: FlashBoardId;
   flashBytes: number;
   byteLength: number;
   sha256: string;
@@ -51,11 +53,11 @@ export async function loadProjectFlashPackage(
     let downloadUrl = "/api/test-flash/esp32-c3-check?download=1";
     if (source) {
       const project = manifest as ProjectFirmwareManifest;
+      const board = getFlashBoard(project?.boardId);
       if (!project || project.id !== source.projectId || !UUID.test(project.id) ||
-        typeof project.name !== "string" || !((project.chip === "ESP32-C3" && project.board === "ESP32-C3 SuperMini" && project.boardId === "esp32-c3-supermini") ||
-          (project.chip === "ESP32" && project.board === "ESP32-CYD" && project.boardId === "esp32-cyd")) ||
-        project.scope !== "project" || project.flashBytes !== 4194304 ||
-        !Number.isSafeInteger(project.byteLength) || project.byteLength <= 0 || project.byteLength > 4194304 ||
+        typeof project.name !== "string" || !(board && project.chip === board.chip && project.board === board.name && project.flashBytes === board.flashBytes) ||
+        project.scope !== "project" ||
+        !Number.isSafeInteger(project.byteLength) || project.byteLength <= 0 || project.byteLength > project.flashBytes ||
         !Number.isSafeInteger(project.applicationOffset) || project.applicationOffset < 0 ||
         project.applicationOffset >= project.byteLength ||
         typeof project.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(project.sha256) ||
@@ -113,7 +115,7 @@ export async function loadProjectFlashPackage(
     step = "image-integrity";
     await verifyPackageIntegrity(bytes, info);
     options.signal.throwIfAborted();
-    return { bytes, info };
+    return { bytes, info, boardId: source ? (manifest as ProjectFirmwareManifest).boardId : "esp32-c3-supermini" };
   } catch (error) {
     signal.throwIfAborted();
     const diagnostic = ` [${step}${status === undefined ? "" : `; HTTP ${status}`}; ${safeFlashError(error)}]`;

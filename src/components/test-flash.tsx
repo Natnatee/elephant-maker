@@ -4,7 +4,7 @@ import { useLanguage, T } from "@/components/language-provider";
 
 import { useEffect, useRef, useState } from "react";
 
-import { getFlashBoardForChip } from "@/lib/flash-boards";
+import { getFlashBoard, getFlashBoardForChip } from "@/lib/flash-boards";
 import { loadProjectFlashPackage, type ProjectFlashPackage } from "@/lib/project-flash-package";
 import { checkFlashCompatibility, inspectFlashDevice, installFlashPackage, type FlashDevice } from "@/lib/test-flash-device";
 
@@ -44,6 +44,7 @@ export default function TestFlash({ onBusyChange, onClose, projectId, preview }:
   const [message, setMessage] = useState("กำลังโหลดและตรวจเฟิร์มแวร์…");
   const [progress, setProgress] = useState(0);
   const [hasFirmware, setHasFirmware] = useState(false);
+  const [boardConfirmed, setBoardConfirmed] = useState(false);
   const [board, setBoard] = useState<ReturnType<typeof getFlashBoardForChip>>();
   const [diagnostics, setDiagnostics] = useState<string>("");
   const firmware = useRef<ProjectFlashPackage | null>(null);
@@ -81,9 +82,10 @@ export default function TestFlash({ onBusyChange, onClose, projectId, preview }:
       }).catch(() => {});
       void loadProjectFlashPackage(prefetch.signal, projectId === undefined ? undefined : { projectId, preview }).then((loaded) => {
         if (prefetch.signal.aborted) return;
-        const profile = getFlashBoardForChip(loaded.info.chip);
+        const profile = loaded.boardId ? getFlashBoard(loaded.boardId) : getFlashBoardForChip(loaded.info.chip);
         if (!profile) throw new Error("ไม่รองรับบอร์ดนี้");
         firmware.current = loaded;
+        setBoardConfirmed(false);
         setBoard(profile);
         setHasFirmware(true);
         setPhase("ready");
@@ -129,7 +131,7 @@ export default function TestFlash({ onBusyChange, onClose, projectId, preview }:
   async function flash() {
     if (phase === "countdown") { flow.current?.abort(); return; }
     const loaded = firmware.current;
-    if (busy.current || !loaded || !board || !supportedBrowser()) return;
+    if (busy.current || !loaded || !board || !boardConfirmed || !supportedBrowser()) return;
     busy.current = true;
     const controller = new AbortController();
     flow.current = controller;
@@ -216,9 +218,10 @@ export default function TestFlash({ onBusyChange, onClose, projectId, preview }:
       <div className="space-y-1 text-sm">
         {board ? <>
           {/* eslint-disable-next-line @next/next/no-img-element -- Static board reference shared with the standalone harness. */}
-          <img src={board.image} alt={board.name} width={180} height={120} className="h-28 w-44 object-contain" />
+          {board.image ? <img src={board.image} alt={board.name} width={180} height={120} className="h-28 w-44 object-contain" /> : <span aria-hidden="true">▣</span>}
           <p>{board.name} · {board.chip} · {board.flashSize}</p>
           <p><T text="ตรวจว่าบอร์ดจริงตรงกับภาพ · USB ยืนยันได้เฉพาะชิป" /></p>
+          <label className="flex gap-2"><input type="checkbox" checked={boardConfirmed} disabled={phase === "connecting" || phase === "countdown" || phase === "writing"} onChange={event => setBoardConfirmed(event.target.checked)} />{t("ยืนยันว่าบอร์ดจริงตรงกับโปรไฟล์นี้ (USB ไม่ยืนยัน PCB / PSRAM / pinout)")}</label>
           {board.prepareSteps.map((step) => <p key={step}>{t(step)}</p>)}
         </> : <p><T text="กำลังตรวจรุ่นบอร์ดจากเฟิร์มแวร์…" /></p>}
         <p><T text="ติดตั้งเฉพาะโปรแกรม ไม่ล้าง flash ทั้งหมด และไม่คัดลอก NVS/ไฟล์ข้อมูลจาก backup" /></p>
@@ -240,7 +243,7 @@ export default function TestFlash({ onBusyChange, onClose, projectId, preview }:
         setPhase("ready");
         setMessage("เฟิร์มแวร์พร้อม กด Flash เพื่อติดตั้ง");
       }}
-        disabled={phase === "loading" || phase === "connecting" || phase === "writing" || !hasFirmware}
+        disabled={phase === "loading" || phase === "connecting" || phase === "writing" || !hasFirmware || (!boardConfirmed && phase !== "success")}
         className="button primary w-full disabled:opacity-50">
         {phase === "countdown" ? t("ยกเลิก") : phase === "writing" ? t("กำลังติดตั้ง…{progress}%", { progress }) : phase === "success" ? t("เสร็จสิ้น") : "Flash"}
       </button>

@@ -1,0 +1,10 @@
+{
+  "tag": "wasm-v2.4.2-patch29-multithreaded",
+  "commit": "60a09e04f1990be39c8f6f35dffef1a2c9e224c4",
+  "apiVersion": "0.7.0",
+  "baseUrl": "https://github.com/Hiosdra/OrcaWasm/releases/download/wasm-v2.4.2-patch29-multithreaded/",
+  "assets": {
+    "slicer-mt.js": { "size": 150156, "sha256": "2ec6dced8758befae27f0e7adc7cb18273b14fb5db49f90c61876656ba2500fc" },
+    "slicer-mt.wasm": { "size": 29019444, "sha256": "34614074e543bf51ca923606279673efaf8b628f80b513b96cb51c923ed574b0" }
+  }
+}

@@ -1,3 +1,4 @@
+import { getFlashBoard, getFlashBoardForChip } from "./flash-boards";
 import { cookies } from "next/headers";
 import { createClient } from "./supabase/server";
 import { emptySubmission, type SubmissionDocument, type SubmissionRecord, type SubmissionAsset } from "./submission-types";
@@ -53,20 +54,20 @@ export async function loadSubmissionForEditor(projectId: string): Promise<Submis
 
 export async function validateStoredFirmware(supabase: SubmissionClient, path: string, boardId?: SubmissionDocument["boardId"]) {
   const { data: info, error: infoError } = await supabase.storage.from(ASSET_BUCKET).info(path);
-  if (infoError || !info?.size || info.size > 4194304) throw new SubmissionError("อ่านไฟล์ MCU ไม่สำเร็จ", 400);
+  if (infoError || !info?.size || info.size > 16777216) throw new SubmissionError("อ่านไฟล์ MCU ไม่สำเร็จ", 400);
   const { data: blob, error } = await supabase.storage.from(ASSET_BUCKET).download(path);
   if (error || !blob || blob.size !== info.size) throw new SubmissionError("อ่านไฟล์ MCU ไม่สำเร็จ", 400);
   const bytes = new Uint8Array(await blob.arrayBuffer());
   try {
     const packageInfo = validateTestFlashPackage(bytes);
-    if (packageInfo.flashBytes !== 4194304) throw new Error("board capacity");
-        if (boardId !== undefined && (boardId === "esp32-cyd" ? packageInfo.chip !== "ESP32" : boardId !== "esp32-c3-supermini" || packageInfo.chip !== "ESP32-C3")) throw new Error("board chip mismatch");
+    const board = boardId === undefined ? getFlashBoardForChip(packageInfo.chip) : getFlashBoard(boardId);
+    if (!board || board.chip !== packageInfo.chip || board.flashBytes !== packageInfo.flashBytes) throw new Error("board chip/capacity mismatch");
     await verifyPackageIntegrity(bytes, packageInfo);
     const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
     const sha256 = Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("");
     return { bytes, info: packageInfo, sha256 };
   } catch {
-    throw new SubmissionError("ไฟล์ MCU ไม่ตรงกับบอร์ด C3/CYD 4MB หรือไฟล์เสียหาย ต้องใช้ merged binary หรือ backup ที่รองรับ", 400);
+    throw new SubmissionError("ไฟล์ MCU ไม่ตรงกับโปรไฟล์บอร์ดที่เลือก หรือไฟล์เสียหาย ต้องใช้ merged binary หรือ backup ที่รองรับ", 400);
   }
 }
 

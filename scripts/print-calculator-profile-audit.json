@@ -1,0 +1,989 @@
+{
+  "revision": "8cdc68a6a042448622edac88199dece40246c647",
+  "engine": "patch29",
+  "workerSha256": "45e235c89dd5579c3ce6e0603265ec38bd961d756b6dbde6aca3cacf2b19d9e6",
+  "harnessSha256": "673ba181b05294ccf3daed9679bd8ef375b5df7cf6c6de4b4d09fa38b2e1c7ab",
+  "engineJsSha256": "2ec6dced8758befae27f0e7adc7cb18273b14fb5db49f90c61876656ba2500fc",
+  "engineWasmSha256": "34614074e543bf51ca923606279673efaf8b628f80b513b96cb51c923ed574b0",
+  "auditSchema": "cube-v2",
+  "results": [
+    {
+      "id": "bambu-a1-0.4-pla",
+      "sha256": "bf39d19f90868ee950b77e55b85ebace74bfe6cd160a40fcc87e6869dbee0928",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "bambu-a1-0.4-petg",
+      "sha256": "7650fab54e9ed6ab3ca061dbf99f96aa9454eaea7ae986e04a2bb65971e965a2",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "bambu-lab-a1-mini-0.4-pla",
+      "sha256": "839de52ef816ceddc3e12ac272d37f51525298a7f54a6b9cc53a078d759937ca",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "bambu-lab-p1p-0.4-pla",
+      "sha256": "d1afe6f53864154fbaa234befe116efed6af22f024c69d83f80b364df3b8ac9f",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "bambu-lab-p1s-0.4-pla",
+      "sha256": "8967f21a5b8f5826c413dbced44731e00540244ebae9f9c52939e2e28c611acb",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "bambu-lab-x1-0.4-pla",
+      "sha256": "20fad0936025d7a0dec8945a25a6ca09671d0f7e70647b7f51568980cfd3f4a2",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "bambu-lab-x1-carbon-0.4-pla",
+      "sha256": "b31214d5c34a77bb75f176689c4a7bdcbaab5177e987dfdb22740c0502e6534d",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "bambu-lab-x1e-0.4-pla",
+      "sha256": "1216cd3bd24e0344803962abbcda14f83bf8c47de18604cc9b1f28ba852bc864",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "bambu-a1-0.2-pla",
+      "sha256": "ace5553df9a7b7806aa60db03cf8af47cacd8388da5e18ec322c0ebcb9b8bb98",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "bambu-a1-0.2-petg",
+      "sha256": "86e019864ad8d40c518994505cc4bdfe264c9f874212caa96f4a0c56647049db",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "bambu-a1-0.6-pla",
+      "sha256": "14b7b4c682ac576b8731244afb90a925e692dd10dc5723d30d32407088670bd4",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "bambu-a1-0.6-petg",
+      "sha256": "c8792ab563df096c28ddfe6e48e1d4eafe92bd1db4fab5a881562f2de52393c2",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "bambu-a1-0.8-pla",
+      "sha256": "329db60ff2af975bf798cfa79d7d1489fa86356942b1f431e60fb1c86bf74707",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "bambu-a1-0.8-petg",
+      "sha256": "738734fea6ba52a68d7ca994bee968c5037ed3564f4ae3315584fbc0d35845fb",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "elegoo-centauri-0.4-pla",
+      "sha256": "3a2c0e36098ae59fa46e21149b006fa1581d238729226d4575acb364057ded46",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "elegoo-centauri-carbon-0.4-pla",
+      "sha256": "3bf46c88274f1caf59602275c93ce95431e8ad2d497ad2c7404a6dda5b601093",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "elegoo-cc2-0.4-pla",
+      "sha256": "d4973290e48564e717b87a86adf0f7cc813e8c98c46dc3c08ddd17fd644841c0",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "elegoo-neptune-4-0.4-pla",
+      "sha256": "a904619a53a0a933decb9ef835500f9e66df922cf2cdaf133756adac60d6b0d0",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "elegoo-neptune-2-0.4-pla",
+      "sha256": "c88d603f3487e32c5b9d184526e3c72a1cb294742ab1f5747e571caebcdff973",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "elegoo-neptune-2s-0.4-pla",
+      "sha256": "06a65e50bac92a37482008e6dd91186224c3bb473350b65368fbcc538f3626a7",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "elegoo-neptune-3-pro-0.4-pla",
+      "sha256": "aa65f7c86845ad48cfbb7a2bba987f3c34d398ddb955e607d1e6c15a5f30fe55",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "elegoo-neptune-x-0.4-pla",
+      "sha256": "4b381cd90159b98995d5c7b45c020a4d5d3fc61d9d266a89f544c0e4ace7c665",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "elegoo-cc2-0.6-pla",
+      "sha256": "01d8913939e70c9cc1f28aee3a8b496bd897313266f799ff49d3be3ca18441a6",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "elegoo-cc2-0.8-pla",
+      "sha256": "a35e7ca1f6799db4cf32b6f0ed899b7f9b1eaa39f13b8f5513b675a71f62f8c5",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "elegoo-neptune-4-max-0.4-pla",
+      "sha256": "780426bf612b41fc36b3ed7434166262d7eec44de6f72e3a7ae1883217565a72",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "elegoo-neptune-4-plus-0.4-pla",
+      "sha256": "5333ee300fa7bb7ed3f42aac0c80d60c2e53d2942075b68d38f330e079fb6219",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "elegoo-neptune-4-pro-0.4-pla",
+      "sha256": "7c3b5eb80054c9c3b0f68baccdfb594180dee90edea2b511f67edea5d797645e",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "elegoo-neptune-0.4-pla",
+      "sha256": "5f0a3c182e6befe5435b84cbd8258d1776c907efda941f9ba5c75b9a1bd07381",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "elegoo-neptune-2d-0.4-pla",
+      "sha256": "19b57df47de833c7ae28cb6ab253af74f50d711fca150e9337c2703709e1e665",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "elegoo-neptune-3-0.4-pla",
+      "sha256": "c925055d31c87ef1301a530142b3985a3e6067ff17530cd29a92a3fce32a103a",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "elegoo-neptune-3-max-0.4-pla",
+      "sha256": "89331d6fb764c3f1936051e67218104068e4e389fba09c8bc3d72fc27a99c1f1",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "elegoo-neptune-3-plus-0.4-pla",
+      "sha256": "64f35e919664d67a737eb9730195c5c0bc3e764dd4c97b11eeeb2dbf4f2e1cfb",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "creality-cr-10-max-0.4-pla",
+      "sha256": "79ba227e4dafb67bbb53f6e33092b05bc3879fba3b7abdd2d9a350ffd73c6168",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "creality-cr-10-se-0.4-pla",
+      "sha256": "b16916da70f8949395524f6ac2dab0e1679af9b6da5d62fbc439da1799c8e587",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "creality-cr-10-smart-0.4-pla",
+      "sha256": "fd6da5ef3a790ef1dbee34d5599261fe4913fa353449edfe3ed16cdba52a23d7",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "creality-cr-10-smart-pro-0.4-pla",
+      "sha256": "a6f54f692172dc709a0c4bba8bbcf296f3d5fa1502f84215e37a814bbb3b7faf",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "creality-cr-10-v2-0.4-pla",
+      "sha256": "de08e1231ce1c279690dde09e19c52643a9005c7656455e25663855d152446f4",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "creality-cr-10-v3-0.4-pla",
+      "sha256": "b77452d64e40986aa053e5d809b38f1141d68d010a6d2fbb1533b0eeb45a8d3b",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "creality-cr-10s-pro-v2-0.4-pla",
+      "sha256": "e84fb36daa098246b76f795bd427b6f287dca1da7796af5d08e0eb7c4474b3a1",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "creality-cr-20-pro-0.4-pla",
+      "sha256": "c680d9904ff617fd871f01b16cf0d088f14d1a2c5943bf8093500bf10179812f",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "creality-cr-6-max-0.4-pla",
+      "sha256": "e388aa209b533773c1ad9185f08204907fa9b023009e91859df8cd841ca8598f",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "creality-cr-6-se-0.4-pla",
+      "sha256": "d7b2e194cbc0d1e337ca6bfed6359c68b37ccdae6ad3b045699c5c1e1e673e56",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "creality-cr-m4-0.4-pla",
+      "sha256": "dfc8ea62aeaac40495284bbb90867a31b069071109d42e00dca84d8756fb4b5f",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "creality-cr-m4-se-0.4-pla",
+      "sha256": "d481f4bcb3db771388a7b758f4beae04a6843f71f80221553c0e082a8babfd03",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "creality-ender-3-0.4-pla",
+      "sha256": "fa849662c396629f42eaeaed432703d33e524482891e5ee81f140448efbe227d",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "creality-ender-3-max-0.4-pla",
+      "sha256": "4f8ff04b0797afc6ba1400c7964254143b12442d37fcf0581c4cb21478d230b4",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "creality-ender-3-max-neo-0.4-pla",
+      "sha256": "82be6446b730b3fa7b5f6b6db741531d4aa3878f4d233980955c1285b3070971",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "creality-ender-3-neo-0.4-pla",
+      "sha256": "2a766945331c02fc8e0914e6f160e8ff0fdd176208de75ca70cbc5b6ccdb4b19",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "creality-ender-3-pro-0.4-pla",
+      "sha256": "efcf16fbcb2611b3611bf2ea24f7d960441b8d5eb16d183893b87657acab0a12",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "creality-ender-3-s1-0.4-pla",
+      "sha256": "d99940d69c3e5e14ca8baf132b44928a8dd9d3c87e7fbb842bf1281f15a5e021",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "creality-ender-3-s1-plus-0.4-pla",
+      "sha256": "278d138ab9518047541bf28845c2d1e5623008c8c0b5c746293573d7a458d7f4",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "creality-ender-3-s1-pro-0.4-pla",
+      "sha256": "2f6134b502cc2703ad5e9b8a26bf8d200602d88e78e73a9357e158c007ff04c3",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "creality-ender-3-v2-0.4-pla",
+      "sha256": "3b9feff9c876ff440b3d95a63fa93fe00b6e91e0e8aa38c840e866e931acb006",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "creality-ender-3-v2-neo-0.4-pla",
+      "sha256": "7a445abaecb1ee1d4c05b6b622b77e695fa3136fda95e3c1b452e0833011cdfc",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "creality-ender-3-v3-0.4-pla",
+      "sha256": "e5a08c514a0a0fb44aa5005179b1dcf11ccc89a95b7b86bb07095edb5d567e51",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "creality-ender-3-v3-ke-0.4-pla",
+      "sha256": "b6b2f68713cb61057b56ee6249c631e8360778ef7d3496c628280b07fca0e792",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "creality-ender-3-v3-plus-0.4-pla",
+      "sha256": "91eacf06db69ead2139f613e46eecb68af5091f7e17d771e0e04be332283b17d",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "creality-ender-3-v4-0.4-pla",
+      "sha256": "e30617c38cebb7ad4bca31cb4780c05ff1c78c96baef2762cd2b4dcf39dc248e",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "creality-ender-5-0.4-pla",
+      "sha256": "180336315debf762e25c567dec65170f670dd34e3673628fadda278e7a360a5b",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "creality-ender-5-max-0.4-pla",
+      "sha256": "af35c75e58203dfa87d0ca2b0d56cb41b1e1fce4290cfb4b8814ea059fc9e459",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "creality-ender-5-plus-0.4-pla",
+      "sha256": "0f38dd71777e6f5f6c5cea2b7f14fa2741e0cae4401a08b8dcf123c3627fadd8",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "creality-ender-5-pro-2019-0.4-pla",
+      "sha256": "1dc73e0dda0c26317933537a73cdd745ce15ccf0a08717e03d4c452848ed4fdd",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "creality-ender-5-s1-0.4-pla",
+      "sha256": "d20a60042a066f4ba4e9e7c670073a654306fe34458c46ad573f9abfde24a20a",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "creality-ender-5s-0.4-pla",
+      "sha256": "f9e5334c0a8adcb7a8c19550520a260c98799b914cbdb2360dabfd78c0ae3e05",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "creality-ender-6-0.4-pla",
+      "sha256": "398ebcb88eba69f47e74e2b812e3dac67f0b0e19af6de9c28aba81ceafcdbb2f",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "creality-hi-0.4-pla",
+      "sha256": "f8c7e2f889cd8e6cea1f5bf9eefc0c5a1aade4bd3c19de303a8ed359409e0209",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "creality-k1-0.4-pla",
+      "sha256": "764fd14cc442186670db93c522e6424a15b4dcb8dd8dc002d860d27d75811f06",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "creality-k1-max-0.4-pla",
+      "sha256": "9e0fa036599da081d42204d6f4e9d9d01de0690d6303eb931dfbcaab3048e1ec",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "creality-k1-max-cfs-c-0.4-pla",
+      "sha256": "23811bdfa74b82cf4b21e76448faebab9dfb0bd78b0cd70656bc1ba022b5390c",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "creality-k1-se-0.4-pla",
+      "sha256": "d0ed2f219f62b06628c261f7898a10fa73e4e5e3ff111ed2c4bdcc399144de40",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "creality-k1-se-cfs-c-0.4-pla",
+      "sha256": "eb12ba8398a68739f2b6bc891e82d5b3a5f3a90066fa4f957fcc3f0c318f58b1",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "creality-k1c-0.4-pla",
+      "sha256": "87d5f5de7eedef0ac8ab1f139e885079e1297143ab48674d515117c2e2dac9b9",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "creality-k1c-cfs-c-0.4-pla",
+      "sha256": "02d1d23cf17536f12e10cba0d53b6d387bddf5568452d674e1c1d376fc121ea4",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "creality-k1-cfs-c-0.4-pla",
+      "sha256": "ac110ab87088f005c0fee566546823592677356913a47a3e2e89414ed5948cb6",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "creality-k2-0.4-pla",
+      "sha256": "69ddf2833889516d993b14943748737b9c5debb238e709674a1f5b75da86e46e",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "creality-k2-plus-0.4-pla",
+      "sha256": "4d11a16f377d3fbbf8b7182afb0adfe8bf792961b3b52a2100a1a7a66e06bd29",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "creality-k2-pro-0.4-pla",
+      "sha256": "10867e8f52aeb5b751ecf03f00ecc252f3e41407c82af2564d487de23f22ee5b",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "creality-k2-se-0.4-pla",
+      "sha256": "1be1f547183f5dfc66daf5d0afd97504855c3103a58d6899b7fae3d6ddde74f7",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "creality-sparkx-i7-0.4-pla",
+      "sha256": "10c2ce5be396ee8610be853d4a6b2294d3d24a696cae87ee3379b10e711071bf",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "creality-sermoon-m300-0.4-pla",
+      "sha256": "a96c44238bdd8b4aec7aa0a0df45bff0a17999cb06bbafb699944d38835a382c",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "creality-sermoon-v1-0.4-pla",
+      "sha256": "1bfa4c474ba47476dffb112ea3033fd7e5e725817e2979dac40eba7409d86f98",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "snapmaker-u1-0.2-pla",
+      "sha256": "3d4e95fc1e9affd7745c63a6114ee6ceb98260466d5def2fa4a7c690acfda3e8",
+      "passed": true,
+      "bedType": "High Temp Plate"
+    },
+    {
+      "id": "snapmaker-u1-0.4-pla",
+      "sha256": "105f73363228a6b9d14728eab5cce4a9fbd9a8c1950639b013a0d24702cb2229",
+      "passed": true,
+      "bedType": "High Temp Plate"
+    },
+    {
+      "id": "snapmaker-u1-0.6-pla",
+      "sha256": "57d8019f2f7c08857d0f40dd28c06726ee8c6fa8d33d19cd8faba720ae4fe753",
+      "passed": true,
+      "bedType": "High Temp Plate"
+    },
+    {
+      "id": "snapmaker-u1-0.8-pla",
+      "sha256": "241ca347f46b9f835a3973ddb2f451e856bc1b95d420894200c0a88b21719889",
+      "passed": true,
+      "bedType": "High Temp Plate"
+    },
+    {
+      "id": "prusa-mini-0.4-pla",
+      "sha256": "8a67dc26bfa56bc83e504805699eed2b2a683835e7c70c0cac1153f596efca30",
+      "passed": true,
+      "bedType": "High Temp Plate"
+    },
+    {
+      "id": "prusa-mini-is-0.4-pla",
+      "sha256": "fff57d24361d9cb28ac8513f3ed34b9dbe7a66449a7ea3ecf84f30c1f47e527f",
+      "passed": true,
+      "bedType": "High Temp Plate"
+    },
+    {
+      "id": "prusa-mk3-5-0.4-pla",
+      "sha256": "556ebd1762972be66d9e3fd36c64e6fa4b83c089dc8aa0a0c413d3a815919a91",
+      "passed": true,
+      "bedType": "High Temp Plate"
+    },
+    {
+      "id": "prusa-mk3s-0.4-pla",
+      "sha256": "6d3af5fc92a93cbf80fdc76ae540b05339e953cd03e05f37e803a323559129fd",
+      "passed": true,
+      "bedType": "High Temp Plate"
+    },
+    {
+      "id": "prusa-mk4-0.4-pla",
+      "sha256": "5294c189277d99ea771218d34a80adc554ab85a9264b2c9ad24600f17bf05315",
+      "passed": true,
+      "bedType": "High Temp Plate"
+    },
+    {
+      "id": "anycubic-4max-pro-0.4-pla",
+      "sha256": "7346ac45928d796656d64123bd85d51e5b23cff92da2248f1c6f024f975f1592",
+      "passed": true,
+      "bedType": "High Temp Plate"
+    },
+    {
+      "id": "anycubic-4max-pro-2-0.4-pla",
+      "sha256": "84bf9596830e56950cfac0bac6db6b39a5bdbbf52dc73bed70d254cf8148d57d",
+      "passed": true,
+      "bedType": "High Temp Plate"
+    },
+    {
+      "id": "anycubic-chiron-0.4-pla",
+      "sha256": "2139f96916ca3b4e7f8af85904bddbc8e3d7b35d8bf39d7930ae69f9cbef0d8f",
+      "passed": true,
+      "bedType": "High Temp Plate"
+    },
+    {
+      "id": "anycubic-kobra-0.4-pla",
+      "sha256": "e1695e1ab7ed56ac6a50b3069e3ab19c71cbf1095913652c6ccdd9c8b7c4fdd0",
+      "passed": true,
+      "bedType": "High Temp Plate"
+    },
+    {
+      "id": "anycubic-kobra-2-0.4-pla",
+      "sha256": "469d2f25309fc1bf8531a576396360dda9bde45366bea0e8bd2f89eaf0b219ac",
+      "passed": true,
+      "bedType": "High Temp Plate"
+    },
+    {
+      "id": "anycubic-kobra-3-0.4-pla",
+      "sha256": "7710d31146cb73eb04f68a51340a6f0fe72d1f23847d4b78c9c37a8c3da86e50",
+      "passed": true,
+      "bedType": "High Temp Plate"
+    },
+    {
+      "id": "anycubic-kobra-3-max-0.4-pla",
+      "sha256": "cb618d5403971ba55338a4ac58089ec39b2254edc2ffd7a7f3ef32159348e6ff",
+      "passed": true,
+      "bedType": "High Temp Plate"
+    },
+    {
+      "id": "anycubic-kobra-s1-max-0.4-petg",
+      "sha256": "5750473310f855bb452255c8b72d26e2fc655cf45ef0b193bd70f8c30f21a71f",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "anycubic-kobra-x-0.4-petg",
+      "sha256": "7182463b90ab8321b91841a33cf3158a26bc32b70b0eb97128b0eacf55a241a0",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "anycubic-i3-mega-s-0.4-pla",
+      "sha256": "98be0b341843416153bb2d24ac92dc2abe1c20104c6765318d0b62070cb59511",
+      "passed": true,
+      "bedType": "High Temp Plate"
+    },
+    {
+      "id": "qidi-x-cf-pro-0.4-pla",
+      "sha256": "b5f85428d0a94328e84d388f1de8985f49ade95a12ca6be70941fed0e0198dbd",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "qidi-x-max-0.4-pla",
+      "sha256": "92e3c3a4619caa15c144bc9d58ead28fc904b6b9bc4315e6b1516eea78b670a3",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "qidi-x-plus-0.4-pla",
+      "sha256": "44346981dcf8543bc64644fc68f59a6eaf61430cc8a1b94f69f0f73b43dc64d8",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "qidi-q1-pro-0.4-pla",
+      "sha256": "a7f06ced82dd96fd1e55459783e5a3f011911f03f795bde77afa6d0feb9a0b47",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "qidi-x-max-3-0.4-pla",
+      "sha256": "3d4e32e97f36ae29c9c91500604f31f780b374e43e8110ecbbd4b7d102b973bf",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "qidi-x-plus-3-0.4-pla",
+      "sha256": "a42896a9603f856382b8ab999d8b616b9d91d79536f202214a9a4f0f5e233bfd",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "qidi-x-plus-4-0.4-pla",
+      "sha256": "96aff53ca3bfba66f4aea900b7fa2191d82201d524458af5e24cbe320ed6ae0e",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "qidi-x-smart-3-0.4-pla",
+      "sha256": "8fbf4a13bef4d39f465715620aa8223eaced1cc1d1571977ad1b33b896c11a5b",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "qidi-x-max-4-0.4-pla",
+      "sha256": "342587299eb802f8f799fa583ee9dcb69179b903c11af45c8b7ffcdcbe885b2d",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "qidi-x-smart-5-0.4-pla",
+      "sha256": "242980bbb247291bd86d2546971c8ad09bb7403077815d631eef47fe0cac6d11",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "qidi-q2-0.4-pla",
+      "sha256": "350d08edbd2579557385b953f832ad512e5449f794070a1c4f3f553e830c73a4",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "qidi-q2c-0.4-pla",
+      "sha256": "5e69cc2e05b543b29ae36aa52a339b0d24ee97d70bca06f6165aee2c26785eea",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "sovol-sv06-ace-0.4-pla",
+      "sha256": "e8e4e389875c0a75e10b29dc5270f2cb36d4b1889acf6c48d9507fadda539290",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "sovol-sv06-plus-ace-0.4-pla",
+      "sha256": "0836b11d9e20a01788ed4a09dd638179a16b3b85b7e131eabdfa6b26fdf98238",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "sovol-sv07-0.4-pla",
+      "sha256": "1383251282d2cb2c567d37d50cbbe15c9516ba33a23a05b8ec8b1788bec7c7c4",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "sovol-sv08-0.4-pla",
+      "sha256": "5bd0d0f65cfae05647d2157d808cd07cc441fbe5005990bcd8aa421ded8ebfa1",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "sovol-sv08-max-0.4-pla",
+      "sha256": "df9f13e3a070d1f5fac5e2293f16822bb91db311f7454c3087d2d8850a067686",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "sovol-zero-0.4-pla",
+      "sha256": "851fe835cc775aeb8e57d4110af908423cc0a9a8ab661b587458943c63a1abeb",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "artillery-genius-0.4-pla",
+      "sha256": "c141baa492b73450b0a31e0d7197b036068b9c596382df5a6a5cc47ccf9f6b70",
+      "passed": true,
+      "bedType": "High Temp Plate"
+    },
+    {
+      "id": "artillery-genius-pro-0.4-pla",
+      "sha256": "642f273dabf801a32f14a2311e8f57dab0a70a66f920ad2079d7228c22d30c2c",
+      "passed": true,
+      "bedType": "High Temp Plate"
+    },
+    {
+      "id": "artillery-hornet-0.4-pla",
+      "sha256": "c025e8cafcc05c2468ef169cf7093b173f771869a5de0fc17bd2ed95500cc1e9",
+      "passed": true,
+      "bedType": "High Temp Plate"
+    },
+    {
+      "id": "artillery-sidewinder-x1-0.4-pla",
+      "sha256": "cc44ad34244ad9d1a13114694311b5870735e3a96eb6aa51651705fad7fd84a7",
+      "passed": true,
+      "bedType": "High Temp Plate"
+    },
+    {
+      "id": "artillery-sidewinder-x2-0.4-pla",
+      "sha256": "67b29e5c33f901fa60c29b2cf3619514c96cca0ec0ee77e15fdfc13cb9d4e487",
+      "passed": true,
+      "bedType": "High Temp Plate"
+    },
+    {
+      "id": "co-print-chromaset-0.4-pla",
+      "sha256": "dfbc913fa28565ba049f711d73e1f060d1f325536e1c0efea550acd44b368efc",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "colido-160-v2-0.4-pla",
+      "sha256": "c0099d25953127facdffc4779e2d95c758a8d8776db4f8b188ddd6fff988fc42",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "colido-diy-4-0-0.4-pla",
+      "sha256": "ceb3673da90682f07845cf0053c2406177343af3fd88647534d9136cefba680f",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "colido-x16-0.4-pla",
+      "sha256": "7c7530337975234bc59666f09aad7e9a3ad9b98fd3ef4cccc2194a2ef41e0849",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "comgrow-t500-0.4-pla",
+      "sha256": "ec64d45fdfc1954b1a885226a78d3926fe203652f9d1fea43501f55e4f2cd08f",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "generic-toolchanger-printer-0.4-pla",
+      "sha256": "a8786ed362dcbf351658318b222690ea4f9b64fa02f7beb26ea0947c1641b625",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "flyingbear-ghost-6-0.4-pla",
+      "sha256": "f8f23b4db2ae02aaeab78814440b1e52a78e9299fc2551b6fd0e543468e585b3",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "flyingbear-reborn3-0.4-pla",
+      "sha256": "bcfec4a2c1a6c408e85a79b32e4149d18851f0ea1b01172619735a0b835ecf00",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "ideaformer-ir3-v2-0.4-pla",
+      "sha256": "0aad40b53702700375f7146e60b329033649c49854ccad407ccc99b7061b4d57",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "infimech-tx-0.4-pla",
+      "sha256": "d0b0d90722a61738b222f042626f61caa055af92c27a745dbe856ab127f79e68",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "longer-lk10-0.4-pla",
+      "sha256": "e0ef76a48127c26c9d2bbcf84e12eceb59676656d9f687cb768f91a6cbdd619d",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "longer-lk10-plus-0.4-pla",
+      "sha256": "a323cc3ff93c983b8c6be6098bfc9f9f2b72698d30d534240820fa29de955622",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "orca-arena-x1-carbon-0.4-pla",
+      "sha256": "f9732311a9462eb15e28b9fcc35cc38343c1500fe5dd1cad3a68a878b2879991",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "peopoly-magneto-x-0.4-pla",
+      "sha256": "38c9f27302181f8a023c197d4862527231230110357609d77dfc060c1b941522",
+      "passed": true,
+      "bedType": "High Temp Plate"
+    },
+    {
+      "id": "phrozen-arco-0.4-pla",
+      "sha256": "56414f65f8eaf9c160d838e496a82f235da08947f8283064d889a58326376b1d",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "ratrig-v-cast-0.4-pla",
+      "sha256": "4376dfd99257fe2e97da7ad3783636d2c6d3c5334397f152eb0cdfc601f89088",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "ratrig-v-core-3-200-0.4-pla",
+      "sha256": "fbf9b2c3639be1f56ab63a21476070114448887a042ded2983e9dfcd82e8e380",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "ratrig-v-core-3-300-0.4-pla",
+      "sha256": "ddd51b496ac26cb47491f52845599e0d4020fe0f214bbec6ed6860743fd0322e",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "ratrig-v-core-3-400-0.4-pla",
+      "sha256": "b73bd432e573c8d614f557ecc56c158ae51b13925087beba2dbf3f06032b1e26",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "ratrig-v-core-3-500-0.4-pla",
+      "sha256": "e77a99e4b6ba7f5f342cb7bad8a8428426fbe3fe48dbb90c1ab190c7fa5a39f5",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "ratrig-v-minion-0.4-pla",
+      "sha256": "c65e58130cf26da8788b62015cc157cd6574dd3bbc85e29e5e462daee2266932",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "e3ng-v1-2s-0.4-pla",
+      "sha256": "6658c61334204ee6a8d9feea9f48f3531e9c78ffacf162093a79b797f2b349c0",
+      "passed": true,
+      "bedType": "High Temp Plate"
+    },
+    {
+      "id": "virtu-e3-0.4-pla",
+      "sha256": "fce4addef343f15d27fb202c28d5e9d8e1ddeae178470084df4e6ac9ba33e8d4",
+      "passed": true,
+      "bedType": "High Temp Plate"
+    },
+    {
+      "id": "seckit-go3-0.4-pla",
+      "sha256": "599a3630431f11e78a4a821f6a16378ecfaf61c40239a367e89123ff11a4da2b",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "seckit-sk-tank-0.4-pla",
+      "sha256": "a371021492884effba5194ff98f92b0ac7b82a388cec087fb4dc584246db507d",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "tiertime-up300-hs-0.4-pla",
+      "sha256": "93654b3498bb034be142fe60114fae9ec50730a233cba0737cbbdebf39b50324",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "tiertime-up310-pro-0.4-pla",
+      "sha256": "036c9acbb5f6d3e9a2c3fd2fcea462dcee41c8b37cf2c485a3580fa7e80e8a67",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "tiertime-up400-pro-0.4-pla",
+      "sha256": "bc429b15cf58f92c2fda04e1beee57f71b345dfb1536abdb0237e2098f238780",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "tiertime-up600-hs-0.4-pla",
+      "sha256": "dd26f36672cf8450acb4a7cb29f3e5da4cdd0b54a75ac44717584384f57317da",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "vzbot-235-awd-0.4-pla",
+      "sha256": "d1047efe24c3199491dd2913cd95b5a0715c7c90f4a37c559def7bb3e9c85b6b",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "vzbot-330-awd-0.4-pla",
+      "sha256": "5e9225b5b109a0789404e85170ad1e0a59362c195e849ce2669f48341d35ef74",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "z-bolt-s1000-0.4-pla",
+      "sha256": "b632d8b16106f8f47f7185e47288e6e87284989e27443ac9f4df26f468c75fe0",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "z-bolt-s300-0.4-pla",
+      "sha256": "a41d4892955b1088a99955478ba375ba004a1acf21f273b5913a2b4744c01d50",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "z-bolt-s400-0.4-pla",
+      "sha256": "bbf47fddeff0fcc7fe5795ea802043e0b4747b76cde5ca5a98d4a53e75f24e32",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "z-bolt-s600-0.4-pla",
+      "sha256": "a2bb60d3598bbc07960f0e91b1c950ddfb47026043dedeb0b31df203832f2607",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "z-bolt-s800-dual-0.4-pla",
+      "sha256": "a60a89dd5e4d7eec8c1b767169a6ba5050b77383c62e4c2f27efe566e6e50943",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "z-bolt-s1000-dual-0.4-pla",
+      "sha256": "01a94bad3df1c9165499d72eb924954471aeb5065fb8b148ad002deea51a1a9a",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "z-bolt-s300-dual-0.4-pla",
+      "sha256": "9ad4b8c2a7ac33516444a77f2f8e5343810238679e5a7b56252a83778e0dce8a",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "z-bolt-s400-dual-0.4-pla",
+      "sha256": "3de97fcb69e21573139c6ee5593adfd214df54245bd0506a00a4dbb81ce07a38",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    },
+    {
+      "id": "z-bolt-s600-dual-0.4-pla",
+      "sha256": "0e478862d41b2c803402174c99bb5a35d5691efad1532052d5565ca6fad3c692",
+      "passed": true,
+      "bedType": "Textured PEI Plate"
+    }
+  ]
+}

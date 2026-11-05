@@ -34,7 +34,7 @@ const { validateTestFlashPackage: validate } = parser;
 const safeSecurity = () => ({
   chipId: 5,
   flashCryptCnt: 0,
-  parsedFlags: { SECURE_BOOT_EN: false, SECURE_DOWNLOAD_ENABLE: false },
+  parsedFlags: { SECURE_BOOT_EN: false, SECURE_DOWNLOAD_ENABLE: false, DIS_DOWNLOAD_DCACHE: false, DIS_DOWNLOAD_ICACHE: false },
 });
 const unsafeSecurity = [
   ["chip ID", () => ({ ...safeSecurity(), chipId: 9 })],
@@ -272,7 +272,7 @@ test("inspect matches readback default-reset handshake, prepares before stub, an
   assert.equal(h.loader.config.romBaudrate, 115200);
 });
 for (const [name, options] of [
-  ["wrong chip family", { chipName: "ESP32-S3" }],
+  ["wrong chip family", { chipName: "ESP32-S2" }],
   ...unsafeSecurity.map(([name, security]) => [name, { security: security() }]),
 ]) {
   test(`inspect rejects ${name} and disconnects before register writes or stub`, async () => {
@@ -584,4 +584,14 @@ test("write or MD5 failure never attempts reset", async () => {
   device.loader.writeFlash = async () => { throw new Error("MD5 mismatch"); };
   device.loader.after = async () => assert.fail("must not reset");
   await assert.rejects(h.api.installFlashPackage(device, fixture(), () => {}), /MD5 mismatch/);
+});
+
+test("S3 inspection runs SDK S3 hooks and reads 16MB without C3 watchdog register accesses", async () => {
+  const h = harness({ chipName: "ESP32-S3", security: { ...safeSecurity(), chipId: 9 }, flashSize: "16MB" });
+  const result = await h.api.inspectFlashDevice({}, () => {});
+  assert.equal(result.loader.chip.CHIP_NAME, "ESP32-S3");
+  assert.equal(result.flashBytes, 16777216);
+  assert.equal(result.revision, 103);
+  assert.equal(h.calls.some(([name]) => name === "readReg" || name === "writeReg" || name === "writeFlash"), false);
+  assert.ok(h.calls.findIndex(([name]) => name === "security") < h.calls.findIndex(([name]) => name === "stub"));
 });

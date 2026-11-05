@@ -34,6 +34,64 @@ function publishable() {
 }
 const rejects = (document, deploy = false) => assert.throws(() => validate(document, deploy));
 
+test("restricted download flags default to false and accept only booleans", () => {
+  const empty = types.emptySubmission(projectId);
+  assert.equal(empty.flashCodeRequired, false);
+  assert.equal(empty.modelCodeRequired, false);
+  const legacy = publishable();
+  delete legacy.flashCodeRequired;
+  delete legacy.modelCodeRequired;
+  assert.equal(validate(legacy).flashCodeRequired, false);
+  assert.equal(validate(legacy).modelCodeRequired, false);
+  assert.equal(validate({ ...legacy, flashCodeRequired: true, modelCodeRequired: true }).flashCodeRequired, true);
+  for (const value of [null, 0, "true", {}]) assert.throws(() => validate({ ...legacy, flashCodeRequired: value }));
+});
+
+test("sale price is optional THB, preserves free and validates cents for Save and Deploy", () => {
+  assert.equal(types.emptySubmission(projectId).salePrice, null);
+  const legacy = publishable();
+  delete legacy.salePrice;
+  for (const deploy of [false, true]) {
+    assert.equal(validate(legacy, deploy).salePrice, null);
+    for (const salePrice of [null, 0, 0.01, 0.29, 1.1, 19.99, 999999999.99, 1000000000]) {
+      const saved = validate({ ...publishable(), salePrice }, deploy);
+      assert.equal(saved.salePrice, salePrice);
+      assert.equal(validate(JSON.parse(JSON.stringify(saved)), deploy).salePrice, salePrice);
+    }
+    for (const salePrice of ["", "100", " ", false, [], {}, -0.01, NaN, Infinity, -Infinity, 1000000000.01, 1.001, 0.001, 1.00000000000001]) rejects({ ...publishable(), salePrice }, deploy);
+  }
+});
+
+test("public project loaders preserve sale price in content for lists, detail and preview", async () => {
+  let current = publishable();
+  const row = { id: projectId, owner_id: ownerId, status: "published", category: current.category, budget: 123, content_data: current };
+  const client = { auth: { getUser: async () => ({ data: { user: { id: ownerId } }, error: null }) }, from(table) {
+    const query = {
+      select() { return query; }, eq() { return query; },
+      order: async () => ({ data: [{ ...row, content_data: current }], error: null }),
+      maybeSingle: async () => ({ data: table === "project_drafts" ? { document: current } : { ...row, content_data: current }, error: null }),
+    };
+    return query;
+  } };
+  const data = loadModule("../src/lib/data.ts", {
+    "server-only": {}, "@/lib/supabase/server": { createClient: async () => client },
+    "@/lib/submission-validation": validation, "@/lib/submission-types": types,
+  });
+  for (const salePrice of [undefined, null, 0, 199.99]) {
+    current = { ...publishable(), salePrice };
+    if (salePrice === undefined) delete current.salePrice;
+    const projects = [
+      ...(await data.getProjects()),
+      await data.getProjectBySlug(projectId),
+      await data.getProjectBySlug(projectId, true),
+    ];
+    for (const project of projects) {
+      assert.equal(project.content.salePrice, salePrice ?? null);
+      assert.equal(project.budget, 123, "sale price is not the materials budget");
+    }
+  }
+});
+
 test("highlight is deployment-only, bounded and never falls back to legacy summary", () => {
   const legacy = publishable();
   delete legacy.highlight;
@@ -158,7 +216,7 @@ test("all five contact channels are optional and unique, with no duplicate row I
 test("upload extension, MIME and exact size limits reject unsafe names and SVG", () => {
   for (const [kind, names, limit] of [
     ["image", ["x.jpg", "x.jpeg", "x.PNG", "x.webp"], 8 * 1024 * 1024],
-    ["firmware", ["x.bin"], 4 * 1024 * 1024],
+    ["firmware", ["x.bin"], 16 * 1024 * 1024],
     ["document", ["x.pdf", "x.zip"], 50 * 1024 * 1024],
     ["model", ["x.stl", "x.3mf", "x.zip"], 50 * 1024 * 1024],
   ]) for (const name of names) {

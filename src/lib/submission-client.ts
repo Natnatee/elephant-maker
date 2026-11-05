@@ -27,7 +27,7 @@ export async function uploadSubmissionAsset(projectId: string, file: File, kind:
     const { prepareFirmwareDeposit } = await import("./firmware-deposit");
     const bytes = new Uint8Array(await file.arrayBuffer());
     // Legacy build uploads infer chip only; full-flash uploads still require explicit consent.
-    const boardId = firmwareOptions?.boardId ?? (bytes[0] === 0xe9 ? "esp32-c3-supermini" : "esp32-cyd");
+    const boardId = firmwareOptions?.boardId ?? (bytes[0] === 0xe9 ? (bytes[12] === 9 && bytes[13] === 0 ? "esp32-s3-n16r8" : "esp32-c3-supermini") : "esp32-cyd");
     await prepareFirmwareDeposit(bytes, { ...firmwareOptions, boardId });
   }
   let fileAttempts = attempts.get(file);

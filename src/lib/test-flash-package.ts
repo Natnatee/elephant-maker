@@ -11,7 +11,7 @@ export type TestFlashPackage = {
   applicationOffset: number;
   applicationKind: "factory" | "ota_0" | "ota";
   byteLength: number;
-  chip: "ESP32-C3" | "ESP32";
+  chip: "ESP32-C3" | "ESP32" | "ESP32-S3";
 };
 
 /** ESP-IDF bootloader_common_ota_select_crc: esp_rom_crc32_le(UINT32_MAX, seq, 4). */
@@ -43,8 +43,12 @@ export function validateTestFlashPackage(bytes: Uint8Array, inspectBackup = fals
   if (bytes.length > MAX_BYTES) fail("ไฟล์มีขนาดเกิน 16MiB");
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const bootOffset = bytes[0] === 0xe9 ? 0 : 0x1000;
-  const chip = bootOffset === 0 ? "ESP32-C3" : "ESP32";
-  const chipId = chip === "ESP32" ? 0 : 5;
+  if (bytes.length < bootOffset + 24) fail("Bootloader: ข้อมูล image ไม่ครบ");
+  if (bytes[bootOffset] !== 0xe9) fail("Bootloader: magic ไม่ใช่ E9");
+  const chipId = view.getUint16(bootOffset + 12, true);
+  const chip = bootOffset === 0 && chipId === 9 ? "ESP32-S3" : bootOffset === 0 ? "ESP32-C3" : "ESP32";
+  if (chipId !== (chip === "ESP32" ? 0 : chip === "ESP32-S3" ? 9 : 5))
+    fail("Bootloader: chip ID ไม่รองรับหรือ offset ไม่ตรงกับชิป");
   if (bootOffset && !bytes.subarray(0, bootOffset).every(b => b === 0xff))
     fail("ESP32: magic/พื้นที่ก่อน bootloader 0x1000 ต้องเป็น FF");
   const image = (offset: number, limit: number, name: string) => {

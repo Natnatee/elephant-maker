@@ -9,7 +9,7 @@ const source = readFileSync(new URL("../src/lib/firmware-readback.ts", import.me
 const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } });
 const testModule = { exports: {} };
 new Function("module", "exports", outputText)(testModule, testModule.exports);
-const { readFirmwareBackup, readFirmwareBackupWithFallback, readFlashWithDigest, createReadbackDiagnostics } = testModule.exports;
+const { readFirmwareBackup, readFirmwareBackupWithFallback, readFlashWithDigest, createReadbackDiagnostics, recordReadbackSdkMessage, safeReadbackError } = testModule.exports;
 
 const helperSource = readFileSync(new URL("../src/lib/firmware-read-progress.ts", import.meta.url), "utf8");
 const helperModule = { exports: {} };
@@ -55,7 +55,7 @@ for (const chip of ["ESP32", "ESP32-C3"]) test(`reads detected full flash withou
 });
 
 test("refuses unknown chip before reading", async () => {
-  const { loader, calls } = device("ESP32-S3");
+  const { loader, calls } = device("ESP32-S2");
   await assert.rejects(readFirmwareBackup(loader, () => "abcd", () => {}), /ESP32/);
   assert.deepEqual(calls, ["connect"]);
 });
@@ -140,6 +140,27 @@ test("diagnostics are bounded metadata, never arbitrary error messages", () => {
   assert.doesNotMatch(diagnostics.text(), /PRIVATE|deadbeef|token=/);
 });
 
+test("baud diagnostics retain only allowlisted SDK outcomes and distinguish framing failures", () => {
+  const diagnostics = createReadbackDiagnostics();
+  diagnostics.update({ phase: "change-baud" });
+  for (const [message, outcome] of [
+    ["Unable to use 921600 baud. Continuing at 115200 baud.", "host-change-failed"],
+    ["The board reset while the serial port was reopened. Continuing at 115200 baud.", "reopened-unresponsive"],
+    ["The board stopped responding after changing baud rate. Continuing at 115200 baud.", "unresponsive"],
+  ]) {
+    recordReadbackSdkMessage(diagnostics, message);
+    assert.equal(diagnostics.snapshot().baudOutcome, outcome);
+  }
+  recordReadbackSdkMessage(diagnostics, "firmware=PRIVATE packet=deadbeef");
+  diagnostics.failure(new Error("เปลี่ยนเป็น 921600 baud ไม่สำเร็จ จะลองความเร็วต่ำลง"));
+  const failure = JSON.parse(diagnostics.text()).failures.at(-1);
+  assert.equal(failure.phase, "change-baud");
+  assert.equal(failure.error, "baud-change-failed");
+  assert.equal(safeReadbackError(new Error("Invalid head of packet (0xab)")), "invalid-packet-head");
+  assert.equal(safeReadbackError(new Error("Invalid SLIP escape (0xdb, 0xab)")), "invalid-slip-escape");
+  assert.doesNotMatch(diagnostics.text(), /PRIVATE|deadbeef|0xab/);
+});
+
 const hash = bytes => createHash("md5").update(bytes).digest("hex");
 function slip(bytes) {
   return Uint8Array.from([0xc0, ...Array.from(bytes).flatMap(byte => byte === 0xc0 ? [0xdb, 0xdc] : byte === 0xdb ? [0xdb, 0xdd] : [byte]), 0xc0]);
@@ -157,7 +178,27 @@ function protocolDevice(t, mode = "normal") {
   let input, awaitingDigest = false, expectedSize = 0, data;
   const commands = [], acks = [], timers = [];
   const readable = new ReadableStream({ start(controller) { input = controller; } });
-  const send = bytes => input.enqueue(slip(bytes));
+  const send = bytes => {
+    const wire = slip(bytes);
+    if (mode !== "fragmented") { input.enqueue(wire); return; }
+    // USB chunks are not SLIP packets. Include cuts immediately after escapes.
+    let start = 0;
+    for (let i = 0; i < wire.length; i++) {
+      if (wire[i] === 0xdb || i - start >= 57) {
+        input.enqueue(wire.slice(start, i + 1));
+        start = i + 1;
+      }
+    }
+    if (start < wire.length) input.enqueue(wire.slice(start));
+  };
+  const sendBlock = offset => {
+    let block = data.slice(offset, offset + 4096);
+    if (mode === "oversize") block = new Uint8Array(4097);
+    if (mode === "extra-57") block = new Uint8Array(4153);
+    if (mode === "extra-58") block = new Uint8Array(4154);
+    if (mode === "short-data") block = new Uint8Array(32);
+    send(block);
+  };
   const writable = new WritableStream({ write(wire) {
     const packet = unslip(wire);
     if (packet.length === 4) {
@@ -174,6 +215,9 @@ function protocolDevice(t, mode = "normal") {
         };
         if (mode === "delayed") timers.push(setTimeout(deliver, 15));
         else deliver();
+      } else {
+        assert.equal(done % 4096, 0, "ACK must end at a complete data packet");
+        sendBlock(done);
       }
       return;
     }
@@ -190,27 +234,22 @@ function protocolDevice(t, mode = "normal") {
     const fields = new DataView(packet.buffer, packet.byteOffset + 8, 16);
     expectedSize = fields.getUint32(4, true);
     assert.equal(fields.getUint32(8, true), 4096);
-    assert.equal(fields.getUint32(12, true), 1024);
+    assert.equal(fields.getUint32(12, true), 1);
     data = Uint8Array.from({ length: expectedSize }, (_, index) => (index + fields.getUint32(0, true)) % 256);
     send(Uint8Array.from([...responseHeader, 0, 0]));
-    for (let offset = 0; offset < data.length; offset += 4096) {
-      let block = data.slice(offset, offset + 4096);
-      if (mode === "oversize") block = new Uint8Array(4097);
-      if (mode === "short-data") block = new Uint8Array(32);
-      send(block);
-    }
+    sendBlock(0);
   } });
   const transport = new Transport({ readable, writable, getInfo: () => ({}) }, false);
   const loop = transport.readLoop();
   const originalRead = transport.read.bind(transport);
-  transport.read = timeout => originalRead(mode === "timeout" ? 25 : timeout);
+  transport.read = timeout => originalRead(["timeout", "short-data"].includes(mode) ? 25 : timeout);
   const loader = new ESPLoader({ transport, baudrate: 115200, debugLogging: false, terminal: { clean() {}, write() {}, writeLine() {} } });
   loader.IS_STUB = true;
   t.after(async () => { timers.forEach(clearTimeout); input.close(); await loop; });
   return { loader, commands, acks, transport };
 }
 
-for (const mode of ["normal", "delayed"]) test(`protocol consumes digest across two chunks and MD5 transition: ${mode}`, async t => {
+for (const mode of ["normal", "delayed", "fragmented"]) test(`protocol consumes digest across two chunks and MD5 transition: ${mode}`, async t => {
   const { loader, commands, acks, transport } = protocolDevice(t, mode);
   const progress = [];
   const first = await readFlashWithDigest(loader, 0, 8192, hash, (_packet, done) => progress.push(done));
@@ -224,13 +263,14 @@ for (const mode of ["normal", "delayed"]) test(`protocol consumes digest across 
   assert.deepEqual(progress, [4096, 8192]);
 });
 
-for (const [mode, error] of [["oversize", /packet length/], ["short-data", /packet length/], ["short-digest", /digest length/], ["mismatch", /digest mismatch/], ["timeout", /Serial data stream stopped/]]) test(`protocol rejects ${mode}`, async t => {
+for (const [mode, error] of [["oversize", /packet length/], ["extra-57", /packet length/], ["extra-58", /packet length/], ["short-data", /packet length/], ["short-digest", /digest length/], ["mismatch", /digest mismatch/], ["timeout", /Serial data stream stopped/]]) test(`protocol rejects ${mode}`, async t => {
   const { loader, commands, acks } = protocolDevice(t, mode);
   const diagnostics = createReadbackDiagnostics();
   await assert.rejects(readFlashWithDigest(loader, 0, 4096, hash, () => {}, diagnostics), error);
   assert.deepEqual(commands, [0xd2]);
-  assert.deepEqual(acks, ["oversize", "short-data"].includes(mode) ? [] : [4096]);
-  assert.equal(diagnostics.snapshot().phase, ["oversize", "short-data"].includes(mode) ? "read-data" : "read-digest");
+  const invalidData = ["oversize", "extra-57", "extra-58", "short-data"].includes(mode);
+  assert.deepEqual(acks, invalidData ? [] : [4096]);
+  assert.equal(diagnostics.snapshot().phase, invalidData ? "read-data" : "read-digest");
 });
 
 test("protocol handles the full 64 KiB application chunk with cumulative ACKs", async t => {
@@ -252,4 +292,19 @@ test("propagates disconnect failure", async () => {
   const { loader } = device();
   loader.readFlash = async () => { throw new Error("disconnected"); };
   await assert.rejects(readFirmwareBackup(loader, () => "abcd", () => {}), /disconnected/);
+});
+
+test("S3 reads all detected 16MB in bounded chunks and checks whole-range MD5", async () => {
+  const { loader, calls } = device("ESP32-S3", "16MB");
+  const result = await readFirmwareBackup(loader, () => "abcd", () => {});
+  assert.equal(result.boardId, "esp32-s3-n16r8");
+  assert.equal(result.boardIdentityVerified, false);
+  assert.equal(result.bytes.length, 16777216);
+  assert.equal(calls.filter(call => Array.isArray(call) && call[0] === "read").length, 256);
+  assert.deepEqual(calls.at(-1), ["md5", 0, 16777216]);
+});
+for (const [chip, size] of [["ESP32-S3", "4MB"], ["ESP32-S3", "8MB"], ["ESP32", "16MB"], ["ESP32-C3", "16MB"]]) test(`rejects unsupported profile capacity before read: ${chip} ${size}`, async () => {
+  const { loader, calls } = device(chip, size);
+  await assert.rejects(readFirmwareBackup(loader, () => "abcd", () => {}), /ขนาด flash/);
+  assert.deepEqual(calls, ["connect", "detect"]);
 });

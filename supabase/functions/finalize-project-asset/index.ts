@@ -69,7 +69,7 @@ function spec(body: Record<string, unknown>) {
   const kind = body.kind;
   const extension = name.split(".").at(-1)!.toLowerCase();
   if (typeof kind !== "string" || !Object.hasOwn(definitions, kind) || !Object.hasOwn(definitions[kind], extension)) throw new Failure(400);
-  const limit = kind === "image" ? 8 * 1024 * 1024 : kind === "firmware" ? 4 * 1024 * 1024 : 50 * 1024 * 1024;
+  const limit = kind === "image" ? 8 * 1024 * 1024 : kind === "firmware" ? 16 * 1024 * 1024 : 50 * 1024 * 1024;
   if (typeof body.size !== "number" || !Number.isSafeInteger(body.size) || body.size <= 0 || body.size > limit) throw new Failure(400);
   return { id: body.id, name, kind, extension, size: body.size, mimeType: definitions[kind][extension] };
 }
@@ -132,9 +132,9 @@ Deno.serve(async req => {
       if (file.kind === "firmware") {
         try {
           const parsed = validateTestFlashPackage(bytes);
-          if (parsed.flashBytes !== 4194304) throw new Error();
+          if (parsed.flashBytes !== (parsed.chip === "ESP32-S3" ? 16777216 : 4194304)) throw new Error();
           await integrity(bytes, parsed);
-        } catch { throw new Failure(400, "ไฟล์ MCU ไม่ตรงกับ C3 SuperMini / ESP32-CYD 4MB หรือไฟล์เสียหาย"); }
+        } catch { throw new Failure(400, "ไฟล์ MCU ไม่ตรงกับ ESP32/C3 4MB / S3 N16R8 16MB หรือไฟล์เสียหาย"); }
         sha256 = hex(await sha(bytes));
       } else {
         const valid = file.mimeType === "image/jpeg" ? bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255

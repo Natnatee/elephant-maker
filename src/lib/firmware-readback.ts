@@ -1,7 +1,8 @@
 import type { ESPLoader } from "esptool-js";
 
-type ReadPhase = "connect" | "detect" | "read-command" | "read-data" | "read-digest" | "verify-md5" | "close";
-type ReadMetadata = { phase: ReadPhase; attempt: number; requestedBaud: number; actualBaud: number; address: number; size: number; received: number; packetLength: number; ackBytes: number; bufferBytes: number; timeoutMs: number; stub: boolean };
+type ReadPhase = "connect" | "security" | "stub" | "change-baud" | "verify-baud" | "detect" | "read-command" | "read-data" | "read-digest" | "verify-md5" | "close";
+type BaudOutcome = "not-attempted" | "host-change-failed" | "reopened-unresponsive" | "unresponsive" | "secure-mode";
+type ReadMetadata = { baudOutcome: BaudOutcome; phase: ReadPhase; attempt: number; requestedBaud: number; actualBaud: number; address: number; size: number; received: number; packetLength: number; ackBytes: number; bufferBytes: number; timeoutMs: number; stub: boolean };
 
 export function safeReadbackError(error: unknown): string {
   // Never include arbitrary SDK messages: they can contain packet hex or device data.
@@ -11,6 +12,9 @@ export function safeReadbackError(error: unknown): string {
   if (/packet length/i.test(message)) return "invalid-packet-length";
   if (/digest length/i.test(message)) return "invalid-digest-length";
   if (/stub required/i.test(message)) return "stub-required";
+  if (/Invalid head of packet/i.test(message)) return "invalid-packet-head";
+  if (/Invalid SLIP escape/i.test(message)) return "invalid-slip-escape";
+  if (/เปลี่ยนเป็น .*baud ไม่สำเร็จ/i.test(message)) return "baud-change-failed";
   if (error instanceof Error && error.name === "NotFoundError") return "port-not-selected";
   if (error instanceof Error && error.name === "NetworkError") return "serial-network-error";
   return "read-failed";
@@ -18,7 +22,7 @@ export function safeReadbackError(error: unknown): string {
 
 export function createReadbackDiagnostics(now: () => number = () => performance.now()) {
   const started = now();
-  let state: ReadMetadata = { phase: "connect", attempt: 0, requestedBaud: 0, actualBaud: 0, address: 0, size: 0, received: 0, packetLength: 0, ackBytes: 0, bufferBytes: 0, timeoutMs: 0, stub: false };
+  let state: ReadMetadata = { baudOutcome: "not-attempted", phase: "connect", attempt: 0, requestedBaud: 0, actualBaud: 0, address: 0, size: 0, received: 0, packetLength: 0, ackBytes: 0, bufferBytes: 0, timeoutMs: 0, stub: false };
   const events: object[] = [];
   const failures: object[] = [];
   function record(error?: string) {
@@ -45,6 +49,15 @@ export function createReadbackDiagnostics(now: () => number = () => performance.
 }
 export type ReadbackDiagnostics = ReturnType<typeof createReadbackDiagnostics>;
 
+export function recordReadbackSdkMessage(diagnostics: ReadbackDiagnostics, message: string) {
+  // Retain only known SDK outcomes, never arbitrary terminal output or packet data.
+  if (message.includes("Unable to use ") && message.includes(" baud. Continuing at ")) diagnostics.update({ baudOutcome: "host-change-failed" });
+  else if (message.includes("board reset while the serial port was reopened")) diagnostics.update({ baudOutcome: "reopened-unresponsive" });
+  else if (message.includes("board stopped responding after changing baud rate")) diagnostics.update({ baudOutcome: "unresponsive" });
+  else if (message.includes("Baud rate change is not supported in secure download mode")) diagnostics.update({ baudOutcome: "secure-mode" });
+}
+
+
 // Self-authored implementation of the official stub READ_FLASH protocol:
 // https://docs.espressif.com/projects/esptool/en/latest/esp32/advanced-topics/serial-protocol.html#reading-flash
 // SDK public APIs handle command framing and SLIP; no SDK/Python implementation is copied.
@@ -62,7 +75,9 @@ export async function readFlashWithDigest(
   const timeoutMs = 100000; // Preserve the installed SDK's data-read timeout.
   const request = new Uint8Array(16);
   const fields = new DataView(request.buffer);
-  [address, size, packetSize, 1024].forEach((value, index) => fields.setUint32(index * 4, value, true));
+  // Acknowledge each packet before the stub sends another: bound serial backlog
+  // while the browser decodes SLIP and updates the UI.
+  [address, size, packetSize, 1].forEach((value, index) => fields.setUint32(index * 4, value, true));
   diagnostics?.update({ phase: "read-command", address, size, received: 0, ackBytes: 0, packetLength: 0, timeoutMs: 3000 });
   const result = await loader.checkCommand("read flash", 0xd2, request);
   if (result !== 0) throw new Error("read command rejected");
@@ -107,7 +122,7 @@ export async function readFirmwareBackupWithFallback(
 ) {
   for (const [index, baud] of [921600, 460800, 115200].entries()) {
     let session: Awaited<ReturnType<typeof connect>> | undefined;
-    diagnostics?.update({ phase: "connect", attempt: index + 1, requestedBaud: baud, actualBaud: 0, address: 0, size: 0, received: 0, ackBytes: 0, packetLength: 0, bufferBytes: 0, timeoutMs: 0, stub: false });
+    diagnostics?.update({ phase: "connect", baudOutcome: "not-attempted", attempt: index + 1, requestedBaud: baud, actualBaud: 0, address: 0, size: 0, received: 0, ackBytes: 0, packetLength: 0, bufferBytes: 0, timeoutMs: 0, stub: false });
     retry(baud);
     progress(0);
     try {
@@ -131,12 +146,12 @@ export async function readFirmwareBackup(loader: ReadbackLoader, md5: (bytes: Ui
   await loader.main();
   diagnostics?.update({ phase: "detect" });
   const chip = loader.chip?.CHIP_NAME;
-  if (chip !== "ESP32" && chip !== "ESP32-C3") throw new Error("รองรับการสำรองเฉพาะ ESP32 และ ESP32-C3");
+  if (chip !== "ESP32" && chip !== "ESP32-C3" && chip !== "ESP32-S3") throw new Error("รองรับการสำรองเฉพาะ ESP32 / ESP32-C3 / ESP32-S3");
   const size = await loader.detectFlashSize();
   const sizes: Record<string, number> = { "1MB": 1048576, "2MB": 2097152, "4MB": 4194304, "8MB": 8388608, "16MB": 16777216 };
   const flashBytes = size ? sizes[size] : undefined;
   if (!flashBytes) throw new Error("ตรวจขนาด flash ไม่สำเร็จ จะไม่เดาขนาดแทนอุปกรณ์");
-  if (flashBytes !== 4194304) throw new Error("รองรับเฉพาะโปรไฟล์ C3 SuperMini / CYD ขนาด flash 4MB");
+  if (flashBytes !== (chip === "ESP32-S3" ? 16777216 : 4194304)) throw new Error("ขนาด flash ไม่ตรงกับโปรไฟล์: ESP32/C3 4MB หรือ S3 N16R8 16MB");
   // Keep transactions bounded; never reuse data from a failed attempt.
   const bytes = new Uint8Array(flashBytes);
   for (let address = 0; address < flashBytes; address += 65536) {
@@ -149,5 +164,5 @@ export async function readFirmwareBackup(loader: ReadbackLoader, md5: (bytes: Ui
   diagnostics?.update({ phase: "verify-md5", address: 0, size: flashBytes, received: flashBytes, timeoutMs: Math.max(3000, 8000 * flashBytes / 1000000) });
   const expected = await loader.flashMd5sum(0, flashBytes);
   if (md5(bytes).toLowerCase() !== expected.toLowerCase()) throw new Error("ข้อมูลที่อ่านไม่ตรงกับ flash กรุณาลองใหม่");
-  return { bytes, chip, flashBytes, boardId: chip === "ESP32" ? "esp32-cyd" as const : "esp32-c3-supermini" as const, boardIdentityVerified: false as const };
+  return { bytes, chip, flashBytes, boardId: chip === "ESP32-S3" ? "esp32-s3-n16r8" as const : chip === "ESP32" ? "esp32-cyd" as const : "esp32-c3-supermini" as const, boardIdentityVerified: false as const };
 }

@@ -11,6 +11,7 @@ import { notFound } from "next/navigation";
 import { getProjectBySlug, getProjectDetails, getProjectCards } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
 import { safeContentUrl } from "@/lib/project-content";
+import { isSalePrice, formatSalePrice } from "@/lib/project-sale";
 import { ProjectDocument } from "@/components/project-document";
 import ProjectFlash from "@/components/project-flash";
 import { ProjectGallery } from "@/components/project-gallery";
@@ -51,6 +52,7 @@ async function ProjectContent({ params, searchParams }: Props) {
   if (!details) notFound();
   const { project, owner, materials, files, tags } = details;
   const document = project.content;
+    const selling = isSalePrice(document?.salePrice);
   const client = await createClient();
   const [{ data: { user }, error: authError }, cards] = await Promise.all([client.auth.getUser(), getProjectCards()]);
   if (authError && authError.name !== "AuthSessionMissingError") throw authError;
@@ -64,8 +66,9 @@ async function ProjectContent({ params, searchParams }: Props) {
     <section className="panel project-detail-hero" aria-labelledby="project-title">
       {project.cover ? <ProjectGallery cover={project.cover} title={project.title} images={project.images} /> : <div className="empty-state"><T text="ยังไม่มีภาพผลงาน" /></div>}
       <div className="project-hero-info"><p className="project-hero-category">{tags.map(tag => tag.name).join(" · ")}</p><h1 id="project-title">{project.title || <T text="ผลงานที่ยังไม่ได้ตั้งชื่อ" />}</h1>{project.highlight && <p className="project-highlight">{project.highlight}</p>}<div className="project-hero-meta"><span>{owner?.name || "Maker"}</span></div>
-        {(hasFlash || models.length > 0) && <div className="project-hero-buttons">
-          {hasFlash && <ProjectFlash title={project.title} projectId={project.id} preview={preview} />}
+        {(hasFlash || models.length > 0 || selling) && <div className="project-hero-buttons">
+          {selling && <a className="button project-sale-button" href="#project-contacts">{document!.salePrice === 0 ? <T text="ฟรี" /> : <T text="ราคาขาย {price} บาท" values={{ price: formatSalePrice(document!.salePrice!) }} />}</a>}
+                    {hasFlash && <ProjectFlash title={project.title} projectId={project.id} preview={preview} />}
           {models.length === 1 ? <a className="button primary" href={models[0].url!} download><T text="ดาวน์โหลด 3D" /></a> : models.length > 1 ? <details className="project-model-downloads"><summary className="button primary"><T text="ดาวน์โหลด 3D" /></summary><ul>{models.map((file) => <li key={file.id}><a href={file.url!} download>{file.name}</a></li>)}</ul></details> : null}
         </div>}
         {!preview && project.status === "published" && <ProjectEngagement id={project.id} title={project.title} />}
@@ -75,8 +78,8 @@ async function ProjectContent({ params, searchParams }: Props) {
       <section className="panel project-content-section" aria-labelledby="summary-title"><h2 id="summary-title" className="section-heading"><T text="สรุปผลงาน" /></h2><p className="muted whitespace-pre-wrap leading-relaxed">{project.summary || <T text="ยังไม่มีสรุปผลงาน" />}</p></section>
       {materials.length > 0 && <section className="panel project-content-section" aria-labelledby="materials-title"><h2 id="materials-title" className="section-heading"><T text="อุปกรณ์ที่ต้องใช้" /></h2><div className="overflow-x-auto"><table className="w-full text-left text-sm"><caption className="sr-only"><T text="รายการอุปกรณ์ จำนวน และราคาประมาณต่อรายการ" /></caption><thead><tr><th scope="col"><T text="รายการ" /></th><th scope="col"><T text="จำนวน" /></th><th scope="col"><T text="ราคาประมาณ" /></th></tr></thead><tbody>{materials.map((item) => <tr key={item.id}><td className="py-3">{safeContentUrl(item.url) ? <a className="project-material-link" href={safeContentUrl(item.url)} target="_blank" rel="noopener noreferrer">{item.name} ↗</a> : item.name}</td><td>{item.quantity} {item.unit}</td><td><LocalizedPrice value={item.estimatedCost} /></td></tr>)}</tbody></table></div></section>}
       {!!document?.blocks.length && <section className="panel project-content-section" aria-labelledby="content-title"><h2 id="content-title" className="section-heading"><T text="รายละเอียดและวิธีทำ" /></h2><ProjectDocument projectId={project.id} document={document} /></section>}
-      {!!document?.contacts.length && <section className="panel project-content-section" aria-labelledby="contact-title"><h2 id="contact-title" className="section-heading"><T text="ติดต่อเจ้าของผลงาน" /></h2><ul className="space-y-3">{document.contacts.map((contact) => <Contact key={contact.id} contact={contact} />)}</ul></section>}
+      {(!!document?.contacts.length || selling) && <section id="project-contacts" tabIndex={-1} className="panel project-content-section" aria-labelledby="contact-title"><h2 id="contact-title" className="section-heading"><T text="ติดต่อเจ้าของผลงาน" /></h2>{document?.contacts.length ? <ul className="space-y-3">{document.contacts.map((contact) => <Contact key={contact.id} contact={contact} />)}</ul> : <p className="muted"><T text="เจ้าของผลงานยังไม่ได้ระบุช่องทางติดต่อ" /></p>}</section>}
       {!preview && project.status === "published" && <ProjectComments key={project.id} projectId={project.id} slug={project.slug} />}
-    </div><aside className="project-related" aria-labelledby="related-title"><h2 id="related-title" className="project-related-title"><T text="โปรเจกต์ที่เกี่ยวข้อง" /></h2>{related.map(({ item }) => <article className="project-card" key={item.id}><Link href={`/projects/${item.slug}`} className="project-card-link"><div className="card-image">{item.cover ? <Image src={item.cover} alt={item.title} fill sizes="300px" unoptimized className="object-cover" /> : <span className="muted"><T text="ยังไม่มีภาพปก" /></span>}{(item.hasFlash || item.has3d) && <div className="card-capabilities">{item.hasFlash && <span>Flash</span>}{item.has3d && <span>3D</span>}</div>}</div><div className="card-body"><h3>{item.title}</h3></div></Link><div className="card-footer"><p className="card-author">{item.ownerName}</p><ProjectCardActions id={item.id} title={item.title} /></div></article>)}{!related.length && <p className="muted"><T text="ยังไม่มีโปรเจกต์ที่เกี่ยวข้อง" /></p>}</aside></div>
+    </div><aside className="project-related" aria-labelledby="related-title"><h2 id="related-title" className="project-related-title"><T text="โปรเจกต์ที่เกี่ยวข้อง" /></h2>{related.map(({ item }) => <article className="project-card" key={item.id}><Link href={`/projects/${item.slug}`} className="project-card-link"><div className="card-image">{item.cover ? <Image src={item.cover} alt={item.title} fill sizes="300px" unoptimized className="object-cover" /> : <span className="muted"><T text="ยังไม่มีภาพปก" /></span>}{(item.hasFlash || item.has3d || isSalePrice(item.content?.salePrice)) && <div className="card-capabilities">{item.hasFlash && <span>Flash</span>}{item.has3d && <span>3D</span>}{isSalePrice(item.content?.salePrice) && <span className="card-sale-badge"><span className="sr-only"><T text="มีจำหน่าย" /></span><T text="$" /></span>}</div>}</div><div className="card-body"><h3>{item.title}</h3></div></Link><div className="card-footer"><p className="card-author">{item.ownerName}</p><ProjectCardActions id={item.id} title={item.title} /></div></article>)}{!related.length && <p className="muted"><T text="ยังไม่มีโปรเจกต์ที่เกี่ยวข้อง" /></p>}</aside></div>
   </>;
 }

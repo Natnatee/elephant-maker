@@ -20,6 +20,9 @@
 # production
 /build
 
+# Rebuilt offline from pinned dependencies by dev/build scripts.
+/public/print-estimate/
+
 # Local firmware may contain embedded Wi-Fi credentials. Never deploy or commit it.
 /.local-firmware/
 

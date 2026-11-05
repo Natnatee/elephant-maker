@@ -46,9 +46,9 @@ export async function assertDeviceSecurity(loader: Pick<ESPLoader, "chip" | "rea
       throw new Error("ESP32 เปิด Flash Encryption / Secure Boot / download restrictions หยุดก่อนเขียน");
     return;
   }
-  if (loader.chip.CHIP_NAME !== "ESP32-C3") throw new Error("ไม่รองรับชิปนี้ หยุดก่อนเขียน");
+  if (loader.chip.CHIP_NAME !== "ESP32-C3" && loader.chip.CHIP_NAME !== "ESP32-S3") throw new Error("ไม่รองรับชิปนี้ หยุดก่อนเขียน");
   const security = await loader.getSecurityInfo();
-  if (security.chipId !== 5 || security.parsedFlags.SECURE_BOOT_EN || security.parsedFlags.SECURE_DOWNLOAD_ENABLE || security.flashCryptCnt !== 0)
+  if (security.chipId !== (loader.chip.CHIP_NAME === "ESP32-S3" ? 9 : 5) || security.parsedFlags.SECURE_BOOT_EN !== false || security.parsedFlags.SECURE_DOWNLOAD_ENABLE !== false || security.parsedFlags.DIS_DOWNLOAD_DCACHE !== false || security.parsedFlags.DIS_DOWNLOAD_ICACHE !== false || security.flashCryptCnt !== 0)
     throw new Error("สถานะความปลอดภัย Secure Boot / Flash Encryption / Secure Download ไม่รองรับ หยุดก่อนเขียน");
 }
 
@@ -70,10 +70,10 @@ export async function inspectFlashDevice(
     // Match readback's main() handshake without starting its stub before security checks.
     diagnose({ step: "connect" });
     await loader.connect("default_reset", 7);
-        diagnose({ step: "chip", detectedChip: ["ESP32", "ESP32-C3"].includes(loader.chip.CHIP_NAME) ? loader.chip.CHIP_NAME : "unsupported" });
-    if (loader.chip.CHIP_NAME !== "ESP32-C3" && loader.chip.CHIP_NAME !== "ESP32") {
+        diagnose({ step: "chip", detectedChip: ["ESP32", "ESP32-C3", "ESP32-S3"].includes(loader.chip.CHIP_NAME) ? loader.chip.CHIP_NAME : "unsupported" });
+    if (loader.chip.CHIP_NAME !== "ESP32-C3" && loader.chip.CHIP_NAME !== "ESP32" && loader.chip.CHIP_NAME !== "ESP32-S3") {
       throw new Error(
-        `พบ ${loader.chip.CHIP_NAME} แต่หน้านี้รองรับ ESP32 และ ESP32-C3 เท่านั้น`,
+        `พบ ${loader.chip.CHIP_NAME} แต่หน้านี้รองรับ ESP32 / ESP32-C3 / ESP32-S3 เท่านั้น`,
       );
     }
     diagnose({ step: "security" });

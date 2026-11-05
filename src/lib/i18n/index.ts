@@ -1,4 +1,5 @@
 import { authMessages } from "./auth";
+import { calculatorMessages } from "./calculator";
 import { coreMessages } from "./core";
 import { firmwareMessages } from "./firmware";
 import { pageMessages } from "./pages";
@@ -10,7 +11,7 @@ export type TranslationValues = Record<string, string | number>;
 export const LANGUAGE_STORAGE_KEY = "elephant-maker:language";
 export function isLocale(value: unknown): value is Locale { return value === "th" || value === "en"; }
 export const messages: Readonly<Record<string, string>> = {
-  ...authMessages, ...firmwareMessages, ...pageMessages, ...socialMessages, ...submissionMessages, ...coreMessages,
+  ...authMessages, ...firmwareMessages, ...pageMessages, ...socialMessages, ...submissionMessages, ...coreMessages, ...calculatorMessages,
 };
 const normalize = (text: string) => text.replace(/\s+/g, " ").trim();
 const normalized = new Map(Object.entries(messages).map(([key, value]) => [normalize(key), value]));

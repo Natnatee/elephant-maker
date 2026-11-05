@@ -11,6 +11,8 @@ const eslintConfig = defineConfig([
     ".next/**",
     "out/**",
     "build/**",
+    "public/print-estimate/**",
+    "public/orcawasm-test/assets/**",
     "next-env.d.ts",
   ]),
 ]);

@@ -42,9 +42,9 @@ export default function FirmwareGuidePage() {
           <li><T text="ใช้ merged .bin ที่อ้างอิงไฟล์และ offset จาก build เดียวกัน โดยเริ่มไฟล์ที่ address 0 และมี bootloader, partition table และ application ไม่รับ app-only หรือ multipart แยกไฟล์ในฟอร์ม" /></li>
           <li><T text="ตรวจว่าไม่มี Wi-Fi password, API key หรือข้อมูลส่วนตัวฝังอยู่ใน firmware" /></li>
           <li><T text="ทดสอบ manifest กับไฟล์ชุดเดียวกันบนบอร์ดทดสอบ พร้อมขั้นตอนสำรองและกู้คืน หลีกเลี่ยงการ erase flash หากไม่เข้าใจผลกระทบ" /></li>
-          <li><T text="ฟอร์มรองรับ ESP32-C3 SuperMini และ ESP32 CYD ขนาด Flash 4 MB รับไฟล์ .bin ขนาดมากกว่า 0 และไม่เกิน 4 MiB ต่อไฟล์ ระบบตรวจโครงสร้าง ชิป และ integrity แต่ไม่ยืนยันรุ่นแผงวงจร ความปลอดภัยของ firmware หรือการทำงานของอุปกรณ์ต่อพ่วง" /></li>
+          <li>ฟอร์มรองรับ ESP32-C3 SuperMini, ESP32 CYD และ DevKit/WROOM-32 ขนาด 4 MB และ ESP32-S3 N16R8 ขนาด 16 MB รับ .bin มากกว่า 0 และไม่เกิน 16 MiB ต่อไฟล์ ระบบตรวจโครงสร้าง ชิป และ integrity แต่ไม่ยืนยันรุ่นแผงวงจร ความปลอดภัยของ firmware หรือการทำงานของอุปกรณ์ต่อพ่วง</li>
         </ul>
-        <p className="muted text-sm"><T text="เลือกบอร์ดจริง แล้วอ่านจาก USB หรือเลือก .bin และกดเตรียมเฟิร์มแวร์ ไฟล์จะอยู่ในหน่วยความจำของ browser ยังไม่อัปโหลด หากเป็น backup เต็ม 4 MB ระบบจะเตรียม publish export โดยไม่คัดลอก NVS/filesystem แต่ app และ bootloader ยังอาจมีข้อมูลลับ และอาจต้องใช้ข้อมูลที่ถูกตัดออกเพื่อทำงาน" /></p>
+        <p className="muted text-sm">เลือกบอร์ดจริง แล้วอ่านจาก USB หรือเลือก .bin และกดเตรียมเฟิร์มแวร์ ไฟล์จะอยู่ในหน่วยความจำของ browser ยังไม่อัปโหลด หากเป็น backup เต็มความจุ 4 หรือ 16 MB ระบบจะเตรียม publish export โดยไม่คัดลอก NVS/filesystem แต่ app และ bootloader ยังอาจมีข้อมูลลับ และอาจต้องใช้ข้อมูลที่ถูกตัดออกเพื่อทำงาน</p>
       </section>
       <section className="panel space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6">
         <h2 className="section-heading text-xl font-bold">4. Preview / Deploy</h2>

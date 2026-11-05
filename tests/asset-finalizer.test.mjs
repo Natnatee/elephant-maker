@@ -106,12 +106,12 @@ const noRpc = (state) => assert.ok(!state.calls.some(([action]) => action === "r
 // Synthetic merged C3 package: real parser, XOR, image SHA and partition MD5.
 // All bytes are generated in memory; no firmware fixture or device is needed.
 function firmwareBytes(chip = "ESP32-C3", full = false) {
-  const bytes = new Uint8Array(full ? 4194304 : 0x10050).fill(255);
+  const bytes = new Uint8Array(full ? (chip === "ESP32-S3" ? 16777216 : 4194304) : 0x10050).fill(255);
   const view = new DataView(bytes.buffer);
   for (const offset of [chip === "ESP32" ? 0x1000 : 0, 0x10000]) {
     bytes.fill(0, offset, offset + 80);
-    bytes[offset] = 0xe9; bytes[offset + 1] = 1; bytes[offset + 3] = 0x20;
-    view.setUint16(offset + 12, chip === "ESP32" ? 0 : 5, true);
+    bytes[offset] = 0xe9; bytes[offset + 1] = 1; bytes[offset + 3] = chip === "ESP32-S3" ? 0x40 : 0x20;
+    view.setUint16(offset + 12, chip === "ESP32" ? 0 : chip === "ESP32-S3" ? 9 : 5, true);
     bytes[offset + 23] = 1;
     view.setUint32(offset + 28, 4, true);
     bytes.set([1, 2, 3, 4], offset + 32);
@@ -124,7 +124,7 @@ function firmwareBytes(chip = "ESP32-C3", full = false) {
   view.setUint32(0x8008, 0x10000, true);
   view.setUint16(0x8020, 0xebeb, true);
   bytes.set(createHash("md5").update(bytes.slice(0x8000, 0x8020)).digest(), 0x8030);
-  assert.equal(packageModule.validateTestFlashPackage(bytes).flashBytes, 4194304);
+  assert.equal(packageModule.validateTestFlashPackage(bytes).flashBytes, chip === "ESP32-S3" ? 16777216 : 4194304);
   return bytes;
 }
 function firmwareOptions(bytes) {
@@ -378,4 +378,22 @@ test("Edge validates tombstone paths even when empty IDs skip metadata RPC, and 
     noRpc(state);
     assert.ok(!state.calls.some(([action]) => ["remove", "mark"].includes(action)));
   }
+});
+
+test("Edge S3 16MB original and sparse export validate hashes at offset zero; oversized and mismatched headers fail", async () => {
+  for (const full of [false, true]) {
+    const bytes = firmwareBytes("ESP32-S3", full);
+    const { handler, state } = harness(firmwareOptions(bytes));
+    const response = await handler(request(firmwareBody(bytes)));
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).asset.sha256, createHash("sha256").update(bytes).digest("hex"));
+    bytes[0x30] ^= 1;
+    const corrupt = harness(firmwareOptions(bytes));
+    await failure(await corrupt.handler(request(firmwareBody(bytes))), 400);
+    noRpc(corrupt.state);
+    assert.ok(state.calls.some(call => call[0] === "rpc"));
+  }
+  const tooLarge = harness();
+  await failure(await tooLarge.handler(request(firmwareBody(new Uint8Array(16777217)))), 400);
+  noRpc(tooLarge.state);
 });

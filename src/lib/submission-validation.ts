@@ -31,14 +31,14 @@ export function uploadSpec(name: unknown, kind: unknown, size: unknown) {
   const assetKind = kind as AssetKind;
   const mimeType = Object.hasOwn(definitions[assetKind], extension ?? "") ? definitions[assetKind][extension!] : undefined;
   if (!mimeType) fail("ไฟล์ชนิดนี้ยังไม่รองรับ");
-  const limit = assetKind === "image" ? 8 * 1024 * 1024 : assetKind === "firmware" ? 4 * 1024 * 1024 : 50 * 1024 * 1024;
+  const limit = assetKind === "image" ? 8 * 1024 * 1024 : assetKind === "firmware" ? 16 * 1024 * 1024 : 50 * 1024 * 1024;
   if (typeof size !== "number" || !Number.isSafeInteger(size) || size <= 0 || size > limit) fail(`ไฟล์ต้องมีขนาดไม่เกิน ${limit / 1024 / 1024} MB`);
   return { name: filename, kind: assetKind, size, extension: extension!, mimeType };
 }
 
 export function validateSubmissionDocument(input: unknown, deploy = false, localAssets: readonly { id: string; name: string; kind: AssetKind; size: number; mimeType: string }[] = []): SubmissionDocument {
   if (!object(input) || new TextEncoder().encode(JSON.stringify(input)).length > 1048576) fail();
-  keys(input, ["version", "id", "title", "category", "tags", "summary", "highlight", "coverId", "galleryIds", "firmwareId", "boardId", "modelIds", "assets", "materials", "blocks", "contacts"]);
+  keys(input, ["version", "id", "title", "category", "tags", "summary", "highlight", "salePrice", "flashCodeRequired", "modelCodeRequired", "coverId", "galleryIds", "firmwareId", "boardId", "modelIds", "assets", "materials", "blocks", "contacts"]);
   if (input.version !== 1) fail();
   const projectId = id(input.id);
   const assets: SubmissionAsset[] = list(input.assets).map(value => {
@@ -76,7 +76,7 @@ export function validateSubmissionDocument(input: unknown, deploy = false, local
   const coverId = input.coverId === null ? null : reference(input.coverId, "image");
   const galleryIds = references(input.galleryIds, "image");
   const firmwareId = input.firmwareId === null ? null : reference(input.firmwareId, "firmware");
-  if (input.boardId !== "" && input.boardId !== "esp32-c3-supermini" && input.boardId !== "esp32-cyd") fail("ยังไม่รองรับบอร์ดนี้");
+  if (input.boardId !== "" && input.boardId !== "esp32-c3-supermini" && input.boardId !== "esp32-cyd" && input.boardId !== "esp32-devkit" && input.boardId !== "esp32-s3-n16r8") fail("ยังไม่รองรับบอร์ดนี้");
   if (firmwareId && !input.boardId) fail("กรุณาระบุบอร์ดของไฟล์ MCU");
   const modelIds = references(input.modelIds, "model");
   const blocks = list(input.blocks).map<ContentBlock>(value => {
@@ -114,6 +114,12 @@ export function validateSubmissionDocument(input: unknown, deploy = false, local
   for (const items of [blocks, materials, contacts]) if (new Set(items.map(item => item.id)).size !== items.length) fail();
   const title = text(input.title, 200).trim();
   const summary = text(input.summary, 5000).trim();
+  const salePrice = input.salePrice === undefined ? null : input.salePrice;
+  // Compare the decimal round-trip, not integer cents: e.g. 0.29 * 100 is not exact.
+  if (salePrice !== null && (typeof salePrice !== "number" || !Number.isFinite(salePrice) || salePrice < 0 || salePrice > 1_000_000_000 || Math.round(salePrice * 100) / 100 !== salePrice)) fail("ราคาขายต้องเป็นเงินบาทตั้งแต่ 0 ถึง 1,000,000,000 และมีทศนิยมไม่เกิน 2 ตำแหน่ง");
+  const flashCodeRequired = input.flashCodeRequired === undefined ? false : input.flashCodeRequired;
+  const modelCodeRequired = input.modelCodeRequired === undefined ? false : input.modelCodeRequired;
+  if (typeof flashCodeRequired !== "boolean" || typeof modelCodeRequired !== "boolean") fail();
   const highlight = text(input.highlight === undefined ? "" : input.highlight, 120).trim();
   if (/[\r\n\u2028\u2029]/.test(highlight)) fail("Highlight ต้องเป็นข้อความสั้นบรรทัดเดียว");
   if (deploy && !highlight) fail("กรุณาใส่ Highlight ก่อน Deploy");
@@ -130,5 +136,5 @@ export function validateSubmissionDocument(input: unknown, deploy = false, local
   if (new Set(tags).size !== tags.length) fail("แท็กซ้ำ");
   const category = PROJECT_CATEGORIES.find(value => tags.includes(value)) ?? (legacyCategory || (tags.length ? "อิเล็กทรอนิกส์" : ""));
   if (deploy && (!title || !summary || !tags.length || !coverId)) fail("กรุณาใส่ชื่อ แท็ก Summary และรูปปกก่อน Deploy");
-  return { version: 1, id: projectId, title, category: category as SubmissionDocument["category"], tags, summary, highlight, coverId, galleryIds, firmwareId, boardId: firmwareId ? input.boardId as SubmissionDocument["boardId"] : "", modelIds, assets: assets.filter(asset => used.has(asset.id)), materials, blocks, contacts };
+  return { version: 1, id: projectId, title, category: category as SubmissionDocument["category"], tags, summary, highlight, salePrice, flashCodeRequired, modelCodeRequired, coverId, galleryIds, firmwareId, boardId: firmwareId ? input.boardId as SubmissionDocument["boardId"] : "", modelIds, assets: assets.filter(asset => used.has(asset.id)), materials, blocks, contacts };
 }

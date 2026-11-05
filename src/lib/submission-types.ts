@@ -23,10 +23,14 @@ export type SubmissionDocument = {
   tags: string[];
   summary: string;
   highlight: string;
+  /** THB; null/absent means not for sale, zero means free. */
+  salePrice?: number | null;
+  flashCodeRequired?: boolean;
+  modelCodeRequired?: boolean;
   coverId: string | null;
   galleryIds: string[];
   firmwareId: string | null;
-  boardId: "esp32-c3-supermini" | "esp32-cyd" | "";
+  boardId: import("./flash-boards").FlashBoardId | "";
   modelIds: string[];
   assets: SubmissionAsset[];
   materials: SubmissionMaterial[];
@@ -36,7 +40,7 @@ export type SubmissionDocument = {
 export type SubmissionRecord = { document: SubmissionDocument; status: "draft" | "published"; updatedAt: string | null };
 
 export function emptySubmission(id: string): SubmissionDocument {
-  return { version: 1, id, title: "", category: "", tags: [], summary: "", highlight: "", coverId: null, galleryIds: [], firmwareId: null, boardId: "", modelIds: [], assets: [], materials: [], blocks: [], contacts: [] };
+  return { version: 1, id, title: "", category: "", tags: [], summary: "", highlight: "", salePrice: null, flashCodeRequired: false, modelCodeRequired: false, coverId: null, galleryIds: [], firmwareId: null, boardId: "", modelIds: [], assets: [], materials: [], blocks: [], contacts: [] };
 }
 
 export function projectAssetUrl(projectId: string, assetId: string, download = false): string {

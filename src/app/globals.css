@@ -620,6 +620,23 @@ textarea:focus-visible {
   background: var(--surface);
   color: var(--brand);
 }
+.card-capabilities .card-sale-badge {
+  background: #fff;
+  color: #8a6400;
+  border-color: #b58a21;
+}
+.card-capabilities .card-sale-badge .sr-only {
+  padding: 0;
+  border: 0;
+}
+.button.project-sale-button {
+  border: 2px solid #b58a21;
+  background: var(--surface);
+  color: var(--foreground);
+}
+.button.project-sale-button:hover {
+  border-color: #8a6400;
+}
 .card-body {
   padding: 8px 12px 0;
 }

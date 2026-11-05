@@ -30,7 +30,25 @@ export const CYD_BOARD = {
   afterFlash: "ใช้ปุ่มรีเซ็ตที่ตรวจชื่อกับคู่มือบอร์ดแล้ว หรือถอดเสียบ USB ใหม่เพื่อเริ่มโปรแกรม โดยไม่กดปุ่มเข้าโหมดดาวน์โหลด",
 } as const;
 
-export const FLASH_BOARDS = [SUPERMINI_BOARD, CYD_BOARD] as const;
+export const DEVKIT_BOARD = {
+  ...CYD_BOARD,
+  id: "esp32-devkit",
+  name: "ESP32 DevKit / WROOM-32",
+  image: "/board/esp32.jpg",
+} as const;
+export const S3_BOARD = {
+  ...SUPERMINI_BOARD,
+  id: "esp32-s3-n16r8",
+  name: "ESP32-S3 N16R8",
+  chip: "ESP32-S3",
+  imageChipId: 9,
+  flashBytes: 16777216,
+  flashSize: "16 MB · 8 MB PSRAM (N16R8)",
+  image: "/board/esp32s3.jpg",
+  usbFilters: [],
+  prepareSteps: ["เสียบสาย USB ที่ส่งข้อมูลได้ เลือกพอร์ต UART หรือ USB ของบอร์ดตามคู่มือ", "หากเชื่อมต่อไม่ได้ กด BOOT ค้าง กดแล้วปล่อย RESET/EN จากนั้นปล่อย BOOT", "ยืนยันว่าบอร์ดจริงเป็น N16R8: การตรวจชิปและ Flash ไม่ยืนยัน PSRAM หรือ pinout"],
+} as const;
+export const FLASH_BOARDS = [SUPERMINI_BOARD, CYD_BOARD, DEVKIT_BOARD, S3_BOARD] as const;
 export type FlashBoardId = typeof FLASH_BOARDS[number]["id"];
 export type FirmwareChip = typeof FLASH_BOARDS[number]["chip"];
 export function getFlashBoard(id: unknown) {

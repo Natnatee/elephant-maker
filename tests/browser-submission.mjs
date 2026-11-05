@@ -20,6 +20,7 @@ try {
   try {
     assert.deepEqual(await page.locator('.sf-action-buttons button').allTextContents(), ['Preview', 'Deploy']);
     await ready(page);
+    await page.getByRole('spinbutton', { name: /ราคาขาย/ }).fill('1234.56');
     await select(page, '＋ เพิ่มภาพ', ['cover.png', 'gallery.png']);
     await select(page, '＋ เพิ่มไฟล์ 3D', ['case.stl', 'case.3mf']);
     await select(page, '＋ PDF', ['guide.pdf']);
@@ -30,6 +31,10 @@ try {
     await page.getByLabel('ข้อความบล็อก 3', { exact: true }).fill('## Local Markdown');
     await button(page, 'Preview').click();
     await page.getByRole('dialog').waitFor();
+    const saleLink = page.getByRole('dialog').getByRole('link', { name: /ราคาขาย 1,234\.56 บาท/ });
+    assert.equal(await saleLink.getAttribute('href'), '#sf-preview-contacts');
+    await saleLink.click();
+    assert.equal(await page.getByRole('dialog').locator('#sf-preview-contacts').count(), 1);
     assert.equal(await page.getByRole('dialog').getByRole('heading', { name: 'Local Markdown' }).count(), 1);
     assert.match(await page.getByRole('dialog').getByRole('link', { name: 'guide.pdf ↓' }).getAttribute('href'), /^blob:/);
     assert.equal(state.uploads.length, 0); assert.equal(state.saves.length, 0);
@@ -59,6 +64,7 @@ try {
     await settled(page);
     assert.equal(state.uploads.length, 7); assert.equal(state.saves.length, 2);
     assert.equal(state.saved.status, 'published'); assert.equal(state.saved.document.title, 'Retry edited title');
+    assert.equal(state.saved.document.salePrice, 1234.56);
     assert.equal(state.saved.document.assets.length, 5);
     assert.equal(state.saves.at(-1).discardAssetIds.length, 1);
     assert.equal(state.saved.document.modelIds.length, 1);
@@ -69,12 +75,16 @@ try {
     // Existing published assets remain untouched while editing/previewing and on Deploy.
     const edit = await harnessPage(browser, bundle, state.saved);
     try {
+      assert.equal(await edit.page.getByRole('spinbutton', { name: /ราคาขาย/ }).inputValue(), '1234.56');
+      await edit.page.getByRole('spinbutton', { name: /ราคาขาย/ }).fill('0');
       await edit.page.getByLabel('ชื่อโปรเจกต์', { exact: true }).fill('Published edit');
       await button(edit.page, 'Preview').click(); await edit.page.getByRole('dialog').waitFor();
+      assert.equal(await edit.page.getByRole('dialog').getByRole('link', { name: 'ฟรี', exact: true }).count(), 1);
       assert.equal(edit.state.saves.length, 0); assert.equal(edit.state.uploads.length, 0);
       await button(edit.page, 'ปิด Preview').click();
       await button(edit.page, 'Deploy').click(); await settled(edit.page);
       assert.equal(edit.state.uploads.length, 0); assert.equal(edit.state.saves.length, 1);
+      assert.equal(edit.state.saved.document.salePrice, 0);
       assert.deepEqual(edit.state.saved.document.assets, state.saved.document.assets);
       assert.deepEqual(edit.errors, []);
     } finally { await edit.context.close(); }

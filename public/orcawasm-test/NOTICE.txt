@@ -1,0 +1,23 @@
+OrcaWasm experimental print estimator
+
+Engine: Hiosdra/OrcaWasm wasm-v2.4.2-patch29-multithreaded
+Source revision: 60a09e04f1990be39c8f6f35dffef1a2c9e224c4
+Source/build instructions: https://github.com/Hiosdra/OrcaWasm/tree/60a09e04f1990be39c8f6f35dffef1a2c9e224c4
+Complete upstream archive: https://github.com/Hiosdra/OrcaWasm/archive/60a09e04f1990be39c8f6f35dffef1a2c9e224c4.tar.gz
+Upstream license: https://github.com/Hiosdra/OrcaWasm/blob/60a09e04f1990be39c8f6f35dffef1a2c9e224c4/LICENSE
+Upstream third-party notices: https://github.com/Hiosdra/OrcaWasm/blob/60a09e04f1990be39c8f6f35dffef1a2c9e224c4/NOTICE.md
+OrcaSlicer and linked libraries retain their upstream licenses, including AGPL.
+
+Engine release JS/WASM are unmodified and SHA-256 verified. The application worker is at /orcawasm-test/worker.js.
+Local integration-source text snapshots (generated from the exact working tree during preparation):
+/orcawasm-test/assets/source/src/lib/orcawasm-estimate.ts.txt
+/orcawasm-test/assets/source/src/components/orcawasm-test.tsx.txt
+/orcawasm-test/assets/source/src/components/print-estimate-test.css.txt
+/orcawasm-test/assets/source/src/lib/print-estimate.ts.txt
+/orcawasm-test/assets/source/src/app/test-orcawasm/page.tsx.txt
+/orcawasm-test/assets/source/scripts/prepare-orcawasm.mjs.txt
+/orcawasm-test/assets/source/src/assets/orcawasm-release.json.txt
+/orcawasm-test/assets/source/src/assets/print-estimate-profile.json.txt
+
+These integration snapshots are not a legal conclusion about the complete combined application's AGPL obligations. Before public/commercial deployment provide all corresponding source/build instructions required by applicable licenses.
+No generated G-code is offered as printer-ready output or executed on hardware.

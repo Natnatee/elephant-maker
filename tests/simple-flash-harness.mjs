@@ -19,8 +19,8 @@ export function fixture(chip = 'ESP32-C3') {
   const bytes = Buffer.alloc(0x10030, 0xff);
   for (const offset of [chip === 'ESP32' ? 0x1000 : 0, 0x10000]) {
     bytes.fill(0, offset, offset + 48);
-    bytes[offset] = 0xe9; bytes[offset + 1] = 1; bytes[offset + 3] = 0x20;
-    bytes.writeUInt16LE(chip === 'ESP32' ? 0 : 5, offset + 12);
+    bytes[offset] = 0xe9; bytes[offset + 1] = 1; bytes[offset + 3] = chip === "ESP32-S3" ? 0x40 : 0x20;
+    bytes.writeUInt16LE(chip === 'ESP32' ? 0 : chip === 'ESP32-S3' ? 9 : 5, offset + 12);
     bytes.writeUInt32LE(0x3fc80000, offset + 24);
     bytes.writeUInt32LE(4, offset + 28);
     bytes[offset + 47] = 0xef;
@@ -76,9 +76,11 @@ export async function mockSerial(page, granted = []) {
 }
 export async function ready(scope) {
   await scope.getByRole('log').filter({ hasText: 'เฟิร์มแวร์พร้อม' }).waitFor();
+  assert.equal(await scope.getByRole('button', {name: 'Flash', exact: true}).isDisabled(), true);
+  await scope.getByRole('checkbox').check();
 }
 export async function shape(scope) {
-  assert.equal(await scope.locator('input, select, textarea, form').count(), 0);
+  assert.equal(await scope.locator('input[type=checkbox]').count(), 1);
   const log = scope.getByRole('log');
   assert.equal(await log.getAttribute('aria-live'), 'polite');
   const root = log.locator('..');

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { launch, mockApi, ready, shape, buildHarness, harnessPage } from './simple-flash-harness.mjs';
+import { createHash } from 'node:crypto';
+import { launch, mockApi, ready, shape, buildHarness, harnessPage, fixture, mockSerial } from './simple-flash-harness.mjs';
 
 const browser = await launch();
 const script = await buildHarness({ modal: true });
@@ -104,5 +105,34 @@ try {
   await closed();
   assert.equal(await page.evaluate(() => window.flashMock.opens), 0);
   assert.deepEqual(errors, []);
-  console.log('PASS isolated real ProjectFlash + TestFlash / native modal focus + restoration / native Escape / busy close lock / stale firmware gate / no inputs + three parts / responsive bounds + real utility padding (no projects, DB or hardware)');
+  const projectId = '00000000-0000-4000-8000-000000000001';
+  const fileId = '00000000-0000-4000-8000-000000000002';
+  const projectScript = await buildHarness({ modal: true, projectId });
+  for (const [boardId, chip, name, flashBytes] of [['esp32-devkit', 'ESP32', 'ESP32 DevKit / WROOM-32', 4194304], ['esp32-s3-n16r8', 'ESP32-S3', 'ESP32-S3 N16R8', 16777216]]) {
+    const profilePage = await browser.newPage();
+    await mockSerial(profilePage);
+    const bytes = fixture(chip);
+    const downloadUrl = `/api/projects/${projectId}/firmware?download=1&assetId=${fileId}`;
+    await profilePage.route('http://localhost:4179/**', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><div id="root"></div>' }));
+    await profilePage.route('**/api/projects/**', route => route.request().url().includes('download=1')
+      ? route.fulfill({ body: bytes, contentType: 'application/octet-stream' })
+      : route.fulfill({ json: { id: projectId, fileId, name: 'Synthetic', board: name, boardId, chip, flashBytes, byteLength: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex'), applicationOffset: 65536, scope: 'project', downloadUrl } }));
+    await profilePage.goto('http://localhost:4179/');
+    await profilePage.addScriptTag({ content: projectScript });
+    await profilePage.locator('button[aria-haspopup=dialog]').click();
+    const profileDialog = profilePage.getByRole('dialog');
+    await ready(profileDialog); // verifies confirmation gates Flash before checking it
+    assert.ok((await profileDialog.innerText()).includes(name));
+    assert.equal(await profileDialog.locator('img').count(), boardId === 'esp32-devkit' ? 0 : 1);
+    await profileDialog.getByRole('button', { name: 'Flash', exact: true }).click();
+    await profilePage.waitForFunction(() => !!window.flashMock.choose);
+    await profilePage.evaluate(() => window.flashMock.choose());
+    await profilePage.waitForFunction(() => window.flashMock.installs === 1);
+    await profilePage.evaluate(() => window.flashMock.finish());
+    await profileDialog.getByRole('button', { name: 'เสร็จสิ้น', exact: true }).click();
+    assert.equal(await profilePage.evaluate(() => window.flashMock.opens), 0);
+    await profilePage.close();
+    console.log(`PASS synthetic project manifest -> confirmed ${boardId} -> flash UI (no hardware)`);
+  }
+  console.log('PASS isolated real ProjectFlash + TestFlash / native modal focus + restoration / native Escape / busy close lock / stale firmware gate / physical-board confirmation + three parts / responsive bounds + real utility padding (no projects, DB or hardware)');
 } finally { await browser.close(); }

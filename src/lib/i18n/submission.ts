@@ -1,5 +1,13 @@
 export const submissionMessages: Record<string, string> = {
   "อีเมล": "Email",
+  "ราคาขาย (บาท)": "Sale price (THB)",
+  "เว้นว่างหากไม่ขาย · 0 คือฟรี · สูงสุด 1,000,000,000 บาท ทศนิยมไม่เกิน 2 ตำแหน่ง": "Leave blank if not for sale. 0 means free. Maximum THB 1,000,000,000, with up to 2 decimal places.",
+  "ราคาขาย {price} บาท": "Sale price: THB {price}",
+  "ฟรี": "Free",
+  "มีจำหน่าย": "For sale",
+  "$": "$",
+  "เจ้าของผลงานยังไม่ได้ระบุช่องทางติดต่อ": "The owner has not provided contact details yet.",
+  "ราคาขายต้องเป็นเงินบาทตั้งแต่ 0 ถึง 1,000,000,000 และมีทศนิยมไม่เกิน 2 ตำแหน่ง": "Sale price must be between THB 0 and 1,000,000,000 with up to 2 decimal places.",
   "โทรศัพท์": "Phone",
   "กำลังเตรียมไฟล์ในเครื่อง…": "Preparing local files…",
   "ชนิดไฟล์ไม่รองรับ": "Unsupported file type",

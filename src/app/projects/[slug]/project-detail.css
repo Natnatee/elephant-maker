@@ -1,3 +1,7 @@
+#project-contacts {
+  scroll-margin-top: 6rem;
+}
+
 .project-highlight {
   color: var(--muted);
   font-size: 1.125rem;

@@ -111,6 +111,7 @@ function harness(options = {}) {
     },
   };
   const server = loadModule("../src/lib/submission-server.ts", {
+    "./flash-boards": loadModule("../src/lib/flash-boards.ts"),
     "next/headers": { cookies: async () => ({}) }, "./supabase/server": { createClient: async () => db },
     "./submission-types": types, "./submission-validation": validation,
     "./test-flash-package": { validateTestFlashPackage: () => {
@@ -132,6 +133,31 @@ function harness(options = {}) {
     firmware: loadModule("../src/app/api/projects/[id]/firmware/route.ts", imports),
   } };
 }
+test("sale price survives Save/Deploy RPC, editor reload and public/preview reads", async () => {
+  const { server, state, db } = harness();
+  const cover = { id: assetId, name: "cover.png", kind: "image", size: 16, mimeType: "image/png", path: `${ownerId}/${projectId}/${assetId}.png`, sha256: null };
+  const base = { ...types.emptySubmission(projectId), title: "Sale", summary: "Description", highlight: "Highlight", category: "อิเล็กทรอนิกส์", tags: ["อิเล็กทรอนิกส์"], coverId: assetId, assets: [cover] };
+  for (const salePrice of [null, 0, 199.99]) {
+    const input = { ...base, salePrice };
+    const saved = await server.saveProjectSubmission(input, false);
+    assert.equal(saved.document.salePrice, salePrice);
+    const rpc = state.calls.filter(call => call[0] === "rpc").at(-1);
+    assert.equal(rpc[1], "save_project_submission");
+    assert.equal(rpc[2].p_document.salePrice, salePrice);
+    assert.equal(rpc[2].p_deploy, false);
+    assert.equal((await server.readableProjectDocument(db, projectId, true)).salePrice, salePrice);
+    const before = structuredClone(state.project.content_data);
+    await server.saveProjectSubmission({ ...input, salePrice: 12.34 }, false);
+    assert.deepEqual(state.project.content_data, before, "Save cannot change the live price");
+    await server.saveProjectSubmission(input, true);
+    assert.equal(state.project.content_data.salePrice, salePrice);
+    assert.equal((await server.readableProjectDocument(db, projectId, false)).salePrice, salePrice);
+  }
+  const legacy = { ...base };
+  delete legacy.salePrice;
+  assert.equal((await server.saveProjectSubmission(legacy, false)).document.salePrice, null);
+});
+
 async function assertFailure(response, status) {
   assert.equal(response.status, status);
   assert.equal(response.headers.get("cache-control"), "private, no-store");
@@ -489,4 +515,32 @@ test("cleanup queue pagination reads all project IDs before invoking batches of 
   assert.deepEqual(invokes.flatMap(call => call[2].body.assetIds), ids);
   assert.ok(state.calls.findLastIndex(([action]) => action === "queue-range") < state.calls.findIndex(([action]) => action === "invoke"));
   assert.deepEqual(state.queue, [{ project_id: uuid(99), file_id: uuid(9999) }]);
+});
+
+for (const [boardId, chip, flashBytes, name] of [["esp32-devkit", "ESP32", 4194304, "ESP32 DevKit / WROOM-32"], ["esp32-s3-n16r8", "ESP32-S3", 16777216, "ESP32-S3 N16R8"]]) test(`${boardId}: Save, publish validation and firmware manifest preserve board and capacity`, async () => {
+  const { routes, state, server, document } = await firmwareHarness({ chip, flashBytes });
+  document.boardId = boardId;
+  state.draft.document = document;
+  const response = await routes.firmware.GET(new Request(`${origin}/?preview=1`), params());
+  assert.equal(response.status, 200);
+  const metadata = await response.json();
+  assert.equal(metadata.chip, chip);
+  assert.equal(metadata.boardId, boardId);
+  assert.equal(metadata.board, name);
+  assert.equal(metadata.flashBytes, flashBytes);
+  assert.equal((await server.saveProjectSubmission(document, false)).document.boardId, boardId);
+  const coverId = uuid(4);
+  const cover = { id: coverId, name: "cover.png", kind: "image", size: 16, mimeType: "image/png", path: `${ownerId}/${projectId}/${coverId}.png`, sha256: null };
+  const ready = { ...document, category: types.PROJECT_CATEGORIES[0], tags: [types.PROJECT_CATEGORIES[0]], summary: "summary", highlight: "Highlight", coverId, assets: [...document.assets, cover] };
+  const published = await routes.save.POST(request(undefined, { document: ready, deploy: true }));
+  assert.equal(published.status, 200);
+  assert.equal((await published.json()).status, "published");
+  state.user = null;
+  const publicManifest = await routes.firmware.GET(new Request(`${origin}/`), params());
+  assert.equal(publicManifest.status, 200);
+  assert.equal((await publicManifest.json()).boardId, boardId);
+  state.user = { id: ownerId };
+  state.flashBytes = flashBytes === 16777216 ? 4194304 : 16777216;
+  await assert.rejects(server.saveProjectSubmission(document, false), validation.SubmissionError);
+  await assertFailure(await routes.firmware.GET(new Request(`${origin}/?preview=1`), params()), 400);
 });

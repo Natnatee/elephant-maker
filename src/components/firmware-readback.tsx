@@ -5,8 +5,10 @@ import { useLanguage, T } from "@/components/language-provider";
 /* eslint-disable @next/next/no-img-element -- Static board references, usable in isolated browser tests. */
 import { useEffect, useRef, useState } from "react";
 import { FLASH_BOARDS, getFlashBoard, type FlashBoardId } from "@/lib/flash-boards";
+import { validateTestFlashPackage } from "@/lib/test-flash-package";
+import { assertDeviceSecurity, prepareC3DownloadSession } from "@/lib/test-flash-device";
 import { prepareFirmwareDeposit, exportFirmwareForDeposit } from "@/lib/firmware-deposit";
-import { createReadbackDiagnostics, readFlashWithDigest, readFirmwareBackupWithFallback, safeReadbackError } from "@/lib/firmware-readback";
+import { createReadbackDiagnostics, recordReadbackSdkMessage, readFlashWithDigest, readFirmwareBackupWithFallback, safeReadbackError } from "@/lib/firmware-readback";
 import { estimateReadRemaining, formatReadDuration } from "@/lib/firmware-read-progress";
 import type { FirmwareDepositOptions } from "@/lib/firmware-deposit";
 
@@ -57,11 +59,13 @@ export default function FirmwareReadback({ disabled, initialBoardId, onBusyChang
     setMessage("กำลังเตรียมไฟล์…");
     setReadProgress(previous => previous && ({ ...previous, phase: "local", remaining: null }));
     if (!/\.bin$/i.test(file.name)) throw new Error("เลือกไฟล์ .bin เท่านั้น");
+    if (!file.size || file.size > 16777216) throw new Error("ไฟล์ต้องมีขนาดมากกว่า 0 และไม่เกิน 16 MiB");
     const bytes = new Uint8Array(await file.arrayBuffer());
+    const sourceInfo = validateTestFlashPackage(bytes, true);
     // Preparation preserves the sensitive-data notice; publication happens only on Deploy.
     const options = { boardId: selected, sensitiveDataConsent: true };
     let prepared = file;
-    if (bytes.length === 4194304) {
+    if (bytes.length === sourceInfo.flashBytes) {
       const result = await exportFirmwareForDeposit(bytes, options);
       prepared = new File([new Uint8Array(result.bytes)], file.name.replace(/\.bin$/i, "-publish.bin"), { type: "application/octet-stream" });
     } else await prepareFirmwareDeposit(bytes, options);
@@ -96,10 +100,25 @@ export default function FirmwareReadback({ disabled, initialBoardId, onBusyChang
       transport = new Transport(port, false);
       const activeTransport = transport;
       const hash = (bytes: Uint8Array) => SparkMD5.ArrayBuffer.hash(new Uint8Array(bytes).buffer);
-      const loader = new ESPLoader({ transport, baudrate: baud, romBaudrate: 115200, debugLogging: false, terminal: { clean() {}, write() {}, writeLine() {} } });
+      const loader = new ESPLoader({ transport, baudrate: baud, romBaudrate: 115200, serialOptions: { bufferSize: 65536 }, debugLogging: false, terminal: { clean() {}, write() {}, writeLine(message) { recordReadbackSdkMessage(diagnostics, message); } } });
       return { close: async () => { try { await activeTransport.disconnect(); } finally { transport = undefined; } }, loader: {
         main: async () => {
-          try { await loader.main(); }
+          try {
+            await loader.connect("default_reset", 7);
+            if (loader.chip?.CHIP_NAME !== board.chip) throw new Error("ชิปไม่ตรงกับบอร์ดที่เลือก");
+            diagnostics.update({ phase: "security" });
+            await assertDeviceSecurity(loader);
+            if (loader.chip.CHIP_NAME === "ESP32-C3") await prepareC3DownloadSession(loader);
+            await loader.chip.postConnect?.(loader);
+            diagnostics.update({ phase: "stub" });
+            await loader.runStub();
+            if (!loader.IS_STUB) throw new Error("stub required");
+            if (baud !== 115200) {
+              diagnostics.update({ phase: "change-baud" });
+              await loader.changeBaud();
+            }
+            diagnostics.update({ phase: "verify-baud" });
+          }
           finally { diagnostics.update({ actualBaud: activeTransport.baudrate, stub: loader.IS_STUB }); }
           if (activeTransport.baudrate !== baud) throw new Error(`เปลี่ยนเป็น ${baud} baud ไม่สำเร็จ จะลองความเร็วต่ำลง`);
           if (loader.chip?.CHIP_NAME !== board.chip) throw new Error(`ชิปไม่ตรงกับ ${board.name} ที่เลือก · ยังไม่ได้อ่าน flash`);
@@ -127,12 +146,12 @@ export default function FirmwareReadback({ disabled, initialBoardId, onBusyChang
         setMessage(`เชื่อมต่อที่ ${baud} baud · ถ้าล้มเหลวจะอ่านใหม่ทั้งหมดด้วยความเร็วต่ำลง`);
         setReadProgress(previous => previous && ({ ...previous, phase: "connecting", percent: 0, remaining: null }));
       }, diagnostics);
-      if (result.boardId !== board.id) throw new Error("ชิปไม่ตรงกับบอร์ดที่เลือก");
-      await prepare(new File([new Uint8Array(result.bytes)], `${result.boardId}-backup.bin`, { type: "application/octet-stream" }), result.boardId);
+      if (result.chip !== board.chip || result.flashBytes !== board.flashBytes) throw new Error("ชิปไม่ตรงกับบอร์ดที่เลือก");
+      await prepare(new File([new Uint8Array(result.bytes)], `${board.id}-backup.bin`, { type: "application/octet-stream" }), board.id);
     } catch (error) {
       diagnostics.failure(error);
       const phase = diagnostics.snapshot().phase;
-      const phaseLabel = { connect: "เชื่อมต่อ", detect: "ตรวจขนาด flash", "read-command": "เริ่มอ่าน", "read-data": "รับข้อมูล", "read-digest": "ตรวจ MD5 ของช่วงข้อมูล", "verify-md5": "ตรวจ MD5 ทั้ง flash", close: "ปิดพอร์ต" }[phase];
+      const phaseLabel = { connect: "เชื่อมต่อ", security: "ตรวจความปลอดภัย", stub: "โหลดตัวอ่านเข้า RAM", "change-baud": "เปลี่ยนความเร็วพอร์ต", "verify-baud": "ยืนยันความเร็วพอร์ต", detect: "ตรวจขนาด flash", "read-command": "เริ่มอ่าน", "read-data": "รับข้อมูล", "read-digest": "ตรวจ MD5 ของช่วงข้อมูล", "verify-md5": "ตรวจ MD5 ทั้ง flash", close: "ปิดพอร์ต" }[phase];
       setMessage(`ดำเนินการไม่สำเร็จ · ${phaseLabel}: ${safeReadbackError(error)}`);
       setReadProgress(previous => previous && ({ ...previous, phase: "error", remaining: null }));
     }
@@ -146,7 +165,7 @@ export default function FirmwareReadback({ disabled, initialBoardId, onBusyChang
   return <div className="sf-asset-group">
     <h3>Firmware <small><T text="ไม่บังคับ" /></small></h3>
     {!preparedName && <>
-    <div className="sf-board-grid" role="group" aria-label={t("เลือกบอร์ดจริงของคุณ")}>{FLASH_BOARDS.map(item => <button key={item.id} type="button" disabled={disabled || busy} aria-pressed={boardId === item.id} onClick={() => { reset(); setBoardId(item.id);  }}><img src={item.image} alt={item.name} width={180} height={120} /><span>{item.name}</span><small>{item.chip} · {item.flashSize}</small></button>)}</div>
+    <div className="sf-board-grid" role="group" aria-label={t("เลือกบอร์ดจริงของคุณ")}>{FLASH_BOARDS.map(item => <button key={item.id} type="button" disabled={disabled || busy} aria-pressed={boardId === item.id} onClick={() => { reset(); setBoardId(item.id);  }}>{item.image ? <img src={item.image} alt={item.name} width={180} height={120} /> : <span aria-hidden="true">▣</span>}<span>{item.name}</span><small>{item.chip} · {item.flashSize}</small></button>)}</div>
     <p className="sf-hint"><T text="เลือกบอร์ดจริงของคุณ · USB ตรวจได้เฉพาะชิป ไม่ยืนยันรุ่นแผงวงจร" /></p>
     <div className="sf-firmware-routes" role="group" aria-label={t("วิธีเพิ่ม firmware")}>{(["usb", "file"] as const).map(value => <button type="button" key={value} disabled={disabled || busy} aria-pressed={route === value} onClick={() => { reset(); setRoute(value); }}>{value === "usb" ? t("อ่านจาก USB") : t("เลือก .bin")}</button>)}</div>
     {route === "usb" ? <p className="sf-hint"><T text="เชื่อมต่อ USB เพื่ออ่านและเตรียมไฟล์ในเครื่อง ไม่เขียนหรือลบบอร์ด หลังอ่านอาจต้องกด RESET" /></p> : <label className="sf-upload"><T text="เลือกไฟล์ .bin" /><input aria-label={t("เลือกไฟล์ firmware .bin")} type="file" accept=".bin" disabled={disabled || busy || !board} onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (file && !locked.current) { reset(); setPending(file); onPendingChange?.(); } }} /></label>}

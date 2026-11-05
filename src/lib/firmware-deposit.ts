@@ -10,7 +10,7 @@ export async function exportFirmwareForDeposit(input: Uint8Array, options: Firmw
   const source = input.slice();
   const info = validateTestFlashPackage(source, true);
   const board = getFlashBoard(options.boardId);
-  if (!board || board.chip !== info.chip || info.flashBytes !== 4194304) throw new Error("ชิปหรือขนาด flash ไม่ตรงกับบอร์ดที่เลือก");
+  if (!board || board.chip !== info.chip || info.flashBytes !== board.flashBytes) throw new Error("ชิปหรือขนาด flash ไม่ตรงกับบอร์ดที่เลือก");
   await verifyPackageIntegrity(source, info);
   const end = Math.max(...info.writeRanges.map(range => range.offset + range.byteLength));
   const bytes = new Uint8Array(end).fill(0xff);
@@ -41,7 +41,7 @@ export async function prepareFirmwareDeposit(input: Uint8Array, options: Firmwar
   const board = getFlashBoard(options.boardId);
   if (!board) throw new Error("ยังไม่รองรับบอร์ดนี้");
   const info = validateTestFlashPackage(bytes);
-  if (info.flashBytes !== 4194304 || info.chip !== board.chip) throw new Error("ชิปหรือขนาด flash ไม่ตรงกับบอร์ด 4MB ที่เลือก");
+  if (info.flashBytes !== board.flashBytes || info.chip !== board.chip) throw new Error("ชิปหรือขนาด flash ไม่ตรงกับบอร์ดที่เลือก");
   if (bytes.length === info.flashBytes && options.sensitiveDataConsent !== true)
     throw new Error(FIRMWARE_BACKUP_PRIVACY_WARNING);
   await verifyPackageIntegrity(bytes, info);

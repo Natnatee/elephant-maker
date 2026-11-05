@@ -3,23 +3,29 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "dev": "node scripts/prepare-print-estimate.mjs && node scripts/prepare-orcawasm.mjs && next dev",
+    "build": "node scripts/prepare-print-estimate.mjs && node scripts/prepare-orcawasm.mjs && next build",
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
+    "prepare:orcawasm": "node scripts/prepare-orcawasm.mjs",
+    "prepare:print-estimate": "node scripts/prepare-print-estimate.mjs",
     "prepare:test-flash": "node scripts/prepare-test-flash.mjs",
-    "test": "node --test tests/notifications.test.mjs tests/notifications-ui.test.mjs tests/project-search.test.mjs tests/i18n.test.mjs tests/project-rendering.test.mjs tests/firmware-profiles.test.mjs tests/firmware-readback.test.mjs tests/project-comments.test.mjs tests/feedback.test.mjs tests/project-engagement.test.mjs tests/submissions.test.mjs tests/submission-staging.test.mjs tests/submission-routes.test.mjs tests/asset-finalizer.test.mjs tests/supabase.test.mjs tests/auth.test.mjs tests/test-flash.test.mjs tests/test-flash-device.test.mjs tests/test-flash-local.test.mjs tests/flash-boards.test.mjs"
+    "test": "node --test tests/project-sale-ui.test.mjs tests/print-profile-backend.test.mjs tests/print-calculator-profiles.test.mjs tests/orcawasm.test.mjs tests/print-estimate.test.mjs tests/notifications.test.mjs tests/notifications-ui.test.mjs tests/project-search.test.mjs tests/i18n.test.mjs tests/project-rendering.test.mjs tests/firmware-profiles.test.mjs tests/firmware-readback.test.mjs tests/project-comments.test.mjs tests/feedback.test.mjs tests/project-engagement.test.mjs tests/submissions.test.mjs tests/submission-staging.test.mjs tests/submission-routes.test.mjs tests/asset-finalizer.test.mjs tests/supabase.test.mjs tests/auth.test.mjs tests/test-flash.test.mjs tests/test-flash-device.test.mjs tests/test-flash-local.test.mjs tests/flash-boards.test.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.117.3",
     "esptool-js": "0.7.0",
+    "fflate": "0.8.2",
     "next": "16.4.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-markdown": "^10.1.0",
-    "spark-md5": "^3.0.2"
+    "spark-md5": "^3.0.2",
+    "three": "^0.160.1",
+    "three-slicer": "0.4.1",
+    "three-slicer-viewer": "0.4.1"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "^4",

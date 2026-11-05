@@ -12,6 +12,7 @@ import { NotificationBell } from "./notification-bell";
 const navigation = [
   { href: "/#explore", label: "สำรวจโปรเจกต์", icon: "cube" },
   { href: "/submit", label: "ฝากผลงาน", icon: "plus" },
+  { href: "/print-estimate", label: "ประเมินเวลาพิมพ์ 3D", icon: "clock" },
   { href: "/feedback", label: "ฝากถึงผู้พัฒนา", icon: "chat" },
   { href: "/submit/firmware-guide", label: "คู่มือเฟิร์มแวร์", icon: "chip" },
 ] as const;
@@ -147,11 +148,15 @@ export function SiteHeader() {
     return pathname === href || pathname.startsWith(`${href}/`);
   }
   function navigationLinks(mobile = false) {
-    return navigation.map(({ href, label, icon }, index) => <Link key={href} href={href}
+    return navigation.map(({ href, label, icon }, index) => {
+          // Isolation headers require a new document, not a client-side RSC transition.
+          const NavigationLink = href === "/print-estimate" ? "a" : Link;
+          return <NavigationLink key={href} href={href}
       ref={mobile && index === 0 ? firstLinkRef : undefined}
       className={`sidebar-link${isActive(href) ? " active" : ""}`} aria-current={isActive(href) ? "page" : undefined} onClick={close}>
       <Icon name={icon} size={22} /><span>{t(label)}</span>
-    </Link>);
+    </NavigationLink>;
+    });
   }
 
   const currentProfile = profile?.id === member?.id ? profile : null;
