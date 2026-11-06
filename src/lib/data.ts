@@ -1,5 +1,7 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
+import { createPublicClient } from "@/lib/supabase/public";
+import { cacheLife, cacheTag } from "next/cache";
 import type { Database, Json } from "@/lib/supabase/database.types";
 import type { Project, ProjectCard, ProjectDetails, ProjectStatus, Profile, Tag } from "@/lib/types";
 import { validateSubmissionDocument } from "@/lib/submission-validation";
@@ -24,7 +26,7 @@ function mapProject(row: Row, content = document(row.content_data, row.id)): Con
   return {
     id: row.id, slug: row.id, title: content?.title ?? row.title, summary: content?.summary ?? row.summary,
     highlight: content?.highlight ?? "",
-        category: content?.category || row.category, cover: images[0]?.src ?? "", coverThumbnail: coverAsset ? projectThumbnailUrl(row.id, coverAsset.id) : "", images: images.slice(1),
+        category: content?.category || row.category, cover: images[0]?.src ?? "", coverThumbnail: coverAsset ? projectThumbnailUrl(row.id, coverAsset.id, row.updated_at) : "", images: images.slice(1),
     ownerId: row.owner_id, status: row.status, readiness: row.readiness ?? "showcase",
     budget: row.budget ?? 0, durationMinutes: row.duration_minutes ?? 0, difficulty: row.difficulty ?? "beginner",
     skills: row.skills ?? [], safetyNotes: row.safety_notes ?? [], publishedAt: row.published_at, featured: row.featured ?? false,
@@ -39,8 +41,26 @@ export async function getProjects(status: ProjectStatus = "published"): Promise<
   return data.map((row) => mapProject(row));
 }
 
+export async function getPublishedProjectSlugs(): Promise<string[]> {
+  const client = createPublicClient();
+  const { data, error } = await client.from("projects").select("id").eq("status", "published");
+  if (error) throw error;
+  return (data ?? []).map(project => project.id);
+}
+
+async function getCachedPublishedProject(slug: string): Promise<ContentProject | undefined> {
+  "use cache";
+  cacheLife("days");
+  cacheTag(`project:${slug}`);
+  const client = createPublicClient();
+  const { data: row, error } = await client.from("projects").select("*").eq("id", slug).eq("status", "published").maybeSingle();
+  if (error) throw error;
+  return row ? mapProject(row) : undefined;
+}
+
 export async function getProjectBySlug(slug: string, preview = false): Promise<ContentProject | undefined> {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(slug)) return undefined;
+  if (!preview) return getCachedPublishedProject(slug);
   const client = await createClient();
   let query = client.from("projects").select("*").eq("id", slug);
   if (!preview) query = query.eq("status", "published");
@@ -77,25 +97,44 @@ export async function getProjectTags(id: string): Promise<Tag[]> {
 }
 
 export async function getProjectDetails(id: string, preview = false): Promise<(ProjectDetails & { project: ContentProject }) | undefined> {
-  const project = await getProjectBySlug(id, preview);
+  if (!preview) return getCachedPublishedProjectDetails(id);
+  const project = await getProjectBySlug(id, true);
   if (!project) return undefined;
-  const client = await createClient();
-  const [owner, tags, fileResult, materialResult, stepResult, releases, parts] = await Promise.all([
-    getProfileById(project.ownerId), getProjectTags(id),
+  return loadProjectDetails(await createClient(), project);
+}
+
+async function getCachedPublishedProjectDetails(id: string): Promise<(ProjectDetails & { project: ContentProject }) | undefined> {
+  "use cache";
+  cacheLife("days");
+  cacheTag(`project:${id}`);
+  const client = createPublicClient();
+  const { data: row, error } = await client.from("projects").select("*").eq("id", id).eq("status", "published").maybeSingle();
+  if (error) throw error;
+  if (!row) return undefined;
+  return loadProjectDetails(client, mapProject(row));
+}
+
+async function loadProjectDetails(client: Awaited<ReturnType<typeof createClient>> | ReturnType<typeof createPublicClient>, project: ContentProject): Promise<(ProjectDetails & { project: ContentProject })> {
+  const id = project.id;
+  const [profileResult, tagResult, fileResult, materialResult, stepResult, releases, parts] = await Promise.all([
+    client.from("profiles").select("id,name,bio,avatar").eq("id", project.ownerId).maybeSingle(),
+    client.from("project_tags").select("tags(id,name,slug)").eq("project_id", id),
     client.from("files").select("*").eq("project_id", id),
     client.from("materials").select("*").eq("project_id", id),
     client.from("steps").select("*").eq("project_id", id).order("order"),
     client.from("firmware_releases").select("*").eq("project_id", id),
     client.from("firmware_parts").select("*").eq("project_id", id),
   ]);
-  for (const result of [fileResult, materialResult, stepResult, releases, parts]) if (result.error) throw result.error;
+  for (const result of [profileResult, tagResult, fileResult, materialResult, stepResult, releases, parts]) if (result.error) throw result.error;
+  const owner = profileResult.data ?? undefined;
+  const tags = (tagResult.data ?? []).flatMap(row => row.tags ? [row.tags] : []);
   const content = project.content;
   const files: ProjectDetails["files"] = (fileResult.data ?? []).filter((file) => !["image", "video"].includes(file.kind) && (!content || content.assets.some((asset) => asset.id === file.id))).map((file) => ({
     id: file.id, projectId: id, name: file.name, kind: file.kind === "text" ? "document" : file.kind as ProjectDetails["files"][number]["kind"],
     url: file.storage_path ? projectAssetUrl(id, file.id, true) : null, sizeBytes: file.size_bytes, mimeType: file.mime_type,
     license: file.license, sha256: file.sha256, isDemo: false,
   }));
-  const displayTags = [...new Set([...(content?.tags ?? [project.category]), ...(!preview || !content ? tags.map(tag => tag.name) : [])])].map(name => tags.find(tag => tag.name === name) ?? { id: name, name, slug: name });
+  const displayTags = [...new Set([...(content?.tags ?? [project.category]), ...(!content ? tags.map(tag => tag.name) : [])])].map(name => tags.find(tag => tag.name === name) ?? { id: name, name, slug: name });
   return {
     project, owner, tags: displayTags, files,
     materials: content ? content.materials.map((item) => ({ id: item.id, projectId: id, name: item.name, quantity: item.quantity, unit: "", estimatedCost: item.price, url: item.url })) : (materialResult.data ?? []).map((item) => ({ id: item.id, projectId: id, name: item.name, quantity: item.quantity, unit: item.unit, estimatedCost: item.estimated_cost, url: item.url ?? undefined, note: item.note ?? undefined })),
@@ -105,9 +144,14 @@ export async function getProjectDetails(id: string, preview = false): Promise<(P
 }
 
 export async function getProjectCards(): Promise<ProjectCard[]> {
-  const projects = await getProjects();
+  "use cache";
+  cacheLife("days");
+  cacheTag("project-cards", "projects");
+  const client = createPublicClient();
+  const { data: rows, error: projectsError } = await client.from("projects").select("*").eq("status", "published").order("published_at", { ascending: false, nullsFirst: false });
+  if (projectsError) throw projectsError;
+  const projects = (rows ?? []).map(row => mapProject(row));
   if (!projects.length) return [];
-  const client = await createClient();
   const [profiles, tags] = await Promise.all([
     client.from("profiles").select("id,name").in("id", [...new Set(projects.map((project) => project.ownerId))]),
     client.from("project_tags").select("project_id,tags(name)").in("project_id", projects.map((project) => project.id)),

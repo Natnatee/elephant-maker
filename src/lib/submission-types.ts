@@ -47,6 +47,7 @@ export function projectAssetUrl(projectId: string, assetId: string, download = f
   return `/api/projects/${encodeURIComponent(projectId)}/assets/${encodeURIComponent(assetId)}${download ? "?download=1" : ""}`;
 }
 
-export function projectThumbnailUrl(projectId: string, assetId: string): string {
-  return `/api/projects/${encodeURIComponent(projectId)}/assets/${encodeURIComponent(assetId)}?thumbnail=1`;
+export function projectThumbnailUrl(projectId: string, assetId: string, revision?: string): string {
+  const version = revision ? `&v=${encodeURIComponent(revision)}` : "";
+  return `/api/projects/${encodeURIComponent(projectId)}/assets/${encodeURIComponent(assetId)}?thumbnail=1${version}`;
 }

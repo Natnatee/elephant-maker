@@ -77,7 +77,9 @@ test("public project loaders preserve sale price in content for lists, detail an
   } };
   const data = loadModule("../src/lib/data.ts", {
     "server-only": {}, "@/lib/supabase/server": { createClient: async () => client },
+    "@/lib/supabase/public": { createPublicClient: () => client },
     "@/lib/submission-validation": validation, "@/lib/submission-types": types,
+    "next/cache": { cacheLife: () => {}, cacheTag: () => {} },
   });
   for (const salePrice of [undefined, null, 0, 199.99]) {
     current = { ...publishable(), salePrice };

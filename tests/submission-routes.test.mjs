@@ -112,7 +112,7 @@ function harness(options = {}) {
   };
   const server = loadModule("../src/lib/submission-server.ts", {
     "./flash-boards": loadModule("../src/lib/flash-boards.ts"),
-    "next/headers": { cookies: async () => ({}) }, "./supabase/server": { createClient: async () => db },
+    "next/headers": { cookies: async () => ({}) }, "next/cache": { revalidateTag: () => {} }, "./supabase/server": { createClient: async () => db },
     "./submission-types": types, "./submission-validation": validation,
     "./test-flash-package": { validateTestFlashPackage: () => {
       if (state.packageInvalid) throw new Error("INTERNAL_PACKAGE_DETAIL");
@@ -148,7 +148,7 @@ test("cover thumbnail endpoint serves the stored WebP sidecar without changing t
   const response = await routes.asset.GET(new Request(`${origin}/api/projects/${projectId}/assets/${assetId}?thumbnail=1`), params());
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("content-type"), "image/webp");
-  assert.equal(response.headers.get("cache-control"), "private, max-age=86400");
+  assert.equal(response.headers.get("cache-control"), "public, max-age=0, s-maxage=300, stale-while-revalidate=60");
   assert.deepEqual(state.calls.filter(call => call[0] === "download").map(call => call[1]), [`${ownerId}/${projectId}/${assetId}.jpg.thumb.webp`]);
 });
 test("sale price survives Save/Deploy RPC, editor reload and public/preview reads", async () => {

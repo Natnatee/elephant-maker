@@ -5,11 +5,12 @@ import "./project-detail.css";
 import "../../feedback/feedback.css";
 import ProjectComments from "@/components/project-comments";
 import { Suspense } from "react";
+import { cacheLife, cacheTag } from "next/cache";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getProjectBySlug, getProjectDetails, getProjectCards } from "@/lib/data";
-import { createClient } from "@/lib/supabase/server";
+import { getProjectBySlug, getProjectDetails, getProjectCards, getPublishedProjectSlugs } from "@/lib/data";
+import ProjectOwnerEditLink from "@/components/project-owner-edit-link";
 import { safeContentUrl } from "@/lib/project-content";
 import { isSalePrice, formatSalePrice } from "@/lib/project-sale";
 import { ProjectDocument } from "@/components/project-document";
@@ -21,6 +22,11 @@ import { ContactIcon } from "@/components/contact-icon";
 import type { SubmissionContact } from "@/lib/submission-types";
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ preview?: string }> };
+
+export async function generateStaticParams() {
+  return (await getPublishedProjectSlugs()).map(slug => ({ slug }));
+}
+
 async function isPreview(searchParams: Props["searchParams"]) {
   return (await searchParams).preview !== undefined;
 }
@@ -47,22 +53,41 @@ function Contact({ contact }: { contact: SubmissionContact }) {
 }
 
 async function ProjectContent({ params, searchParams }: Props) {
+  const slug = (await params).slug;
   const preview = await isPreview(searchParams);
-  const details = await getProjectDetails((await params).slug, preview);
+  const [details, cards] = await Promise.all([getProjectDetails(slug, preview), getProjectCards()]);
   if (!details) notFound();
+  return preview
+    ? <ProjectView details={details} cards={cards} preview />
+    : await CachedProjectView({ slug, details, cards });
+}
+
+async function CachedProjectView({ slug, details, cards }: {
+  slug: string;
+  details: NonNullable<Awaited<ReturnType<typeof getProjectDetails>>>;
+  cards: Awaited<ReturnType<typeof getProjectCards>>;
+}) {
+  "use cache";
+  cacheLife("days");
+  cacheTag(`project:${slug}`, "project-cards");
+  return <ProjectView details={details} cards={cards} preview={false} />;
+}
+
+function ProjectView({ details, cards, preview }: {
+  details: NonNullable<Awaited<ReturnType<typeof getProjectDetails>>>;
+  cards: Awaited<ReturnType<typeof getProjectCards>>;
+  preview: boolean;
+}) {
   const { project, owner, materials, files, tags } = details;
   const document = project.content;
-    const selling = isSalePrice(document?.salePrice);
-  const client = await createClient();
-  const [{ data: { user }, error: authError }, cards] = await Promise.all([client.auth.getUser(), getProjectCards()]);
-  if (authError && authError.name !== "AuthSessionMissingError") throw authError;
+  const selling = isSalePrice(document?.salePrice);
   const hasFlash = Boolean(document?.firmwareId && document.boardId);
   const models = files.filter((file) => file.kind === "model" && file.url && document?.modelIds.includes(file.id));
   const related = cards.filter((item) => item.id !== project.id).map((item) => ({ item, score: item.tags.filter((name) => tags.some((tag) => tag.name === name)).length })).sort((a, b) => b.score - a.score).slice(0, 3);
 
   return <>
     {preview && <p role="status" className="muted"><T text="ตัวอย่างฉบับที่บันทึกไว้ · เฉพาะเจ้าของผลงาน" /></p>}
-    {user?.id === project.ownerId && <Link href={`/submit?id=${encodeURIComponent(project.id)}`} className="button secondary"><T text="แก้ไขผลงาน" /></Link>}
+    <ProjectOwnerEditLink projectId={project.id} ownerId={project.ownerId} />
     <section className="panel project-detail-hero" aria-labelledby="project-title">
       {project.cover ? <ProjectGallery cover={project.cover} title={project.title} images={project.images} unoptimized={preview} /> : <div className="empty-state"><T text="ยังไม่มีภาพผลงาน" /></div>}
       <div className="project-hero-info"><p className="project-hero-category">{tags.map(tag => tag.name).join(" · ")}</p><h1 id="project-title">{project.title || <T text="ผลงานที่ยังไม่ได้ตั้งชื่อ" />}</h1>{project.highlight && <p className="project-highlight">{project.highlight}</p>}<div className="project-hero-meta"><span>{owner?.name || "Maker"}</span></div>

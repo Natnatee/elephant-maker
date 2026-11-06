@@ -16,6 +16,7 @@ function load(path, imports = {}, suffix = "") {
     if (name in imports) return imports[name];
     if (name.endsWith(".css")) return {};
     if (name === "react" || name === "react/jsx-runtime") return require(name);
+    if (name === "next/cache") return { cacheLife() {}, cacheTag() {} };
     if (name.endsWith("language-provider")) return languageMock;
     throw Error(`Unexpected import ${name}`);
   }, testModule, testModule.exports);
@@ -72,6 +73,7 @@ const { ProjectContent } = load("../src/app/projects/[slug]/page.tsx", {
   "@/components/project-flash": { default: () => null },
   "@/components/project-gallery": { ProjectGallery: () => null },
   "@/components/project-card-actions": { ProjectCardActions: () => null },
+  "@/components/project-owner-edit-link": () => null,
   "@/components/project-engagement": { ProjectEngagement: () => null },
   "@/components/contact-icon": { ContactIcon: () => null },
 }, "\nexport { ProjectContent };\n");

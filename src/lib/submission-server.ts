@@ -1,5 +1,6 @@
 import { getFlashBoard, getFlashBoardForChip } from "./flash-boards";
 import { cookies } from "next/headers";
+import { revalidateTag } from "next/cache";
 import { createClient } from "./supabase/server";
 import { emptySubmission, type SubmissionDocument, type SubmissionRecord, type SubmissionAsset } from "./submission-types";
 import { isProjectId, SubmissionError, validateSubmissionDocument, uploadSpec } from "./submission-validation";
@@ -108,6 +109,9 @@ export async function saveProjectSubmission(input: unknown, deploy: boolean, dis
   }
   const { error } = await supabase.rpc("save_project_submission", { p_project_id: document.id, p_document: JSON.parse(JSON.stringify(document)), p_deploy: deploy });
   if (error) throw new SubmissionError(error.code === "42501" ? "ไม่มีสิทธิ์แก้ไขผลงานนี้" : "บันทึกไม่สำเร็จ กรุณาตรวจข้อมูลและไฟล์แนบแล้วลองใหม่", error.code === "42501" ? 403 : 400);
+  revalidateTag(`project:${document.id}`, { expire: 0 });
+  revalidateTag("project-cards", { expire: 0 });
+  revalidateTag("projects", { expire: 0 });
   try {
     const queuedIds: string[] = [];
     for (let offset = 0; ; offset += 100) {
