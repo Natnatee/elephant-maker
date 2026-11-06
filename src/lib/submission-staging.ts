@@ -16,7 +16,7 @@ export function validateLocalSubmission(document: SubmissionDocument, staged: Ma
 }
 export async function deployStagedSubmission(document: SubmissionDocument, staged: Map<string, LocalAsset>, dependencies: {
   upload: (projectId: string, file: File, kind: AssetKind, options?: FirmwareDepositOptions) => Promise<SubmissionAsset>;
-  save: (document: SubmissionDocument, deploy: boolean) => Promise<SubmissionRecord>;
+  save: (document: SubmissionDocument, deploy: boolean, baseline?: SubmissionDocument) => Promise<SubmissionRecord>;
   progress: (completed: number, total: number, name?: string) => void;
 }): Promise<SubmissionRecord> {
   validateLocalSubmission(document, staged, true);
@@ -34,5 +34,5 @@ export async function deployStagedSubmission(document: SubmissionDocument, stage
   const snapshot: SubmissionDocument = { ...document, assets, coverId: document.coverId ? remap(document.coverId) : null,
     galleryIds: document.galleryIds.map(remap), firmwareId: document.firmwareId ? remap(document.firmwareId) : null,
     modelIds: document.modelIds.map(remap), blocks: document.blocks.map(block => "assetId" in block ? { ...block, assetId: remap(block.assetId) } : block) };
-  return dependencies.save(snapshot, true);
+  return dependencies.save(snapshot, true, document);
 }

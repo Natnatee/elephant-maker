@@ -11,11 +11,14 @@ async function post<T>(url: string, body: unknown): Promise<T> {
   return result as T;
 }
 
-export async function saveSubmission(document: SubmissionDocument, deploy: boolean): Promise<SubmissionRecord> {
+export async function saveSubmission(document: SubmissionDocument, deploy: boolean, baseline?: SubmissionDocument): Promise<SubmissionRecord> {
   const prunedDoc = validateSubmissionDocument(document, deploy);
   const kept = new Set(prunedDoc.assets.map(asset => asset.id));
   const discardAssetIds = document.assets.filter(asset => !kept.has(asset.id)).map(asset => asset.id);
-  return post<SubmissionRecord>("/api/projects", { document: prunedDoc, deploy, discardAssetIds });
+  const patch = Object.fromEntries(Object.entries(prunedDoc).filter(([key, value]) =>
+    key !== "id" && (!baseline || JSON.stringify(value) !== JSON.stringify(baseline[key as keyof SubmissionDocument]))
+  ));
+  return post<SubmissionRecord>("/api/projects", { projectId: prunedDoc.id, patch, deploy, discardAssetIds });
 }
 
 type UploadAttempt = { prepared: { id: string; path: string; token: string; mimeType: string }; transferred: boolean; thumbnailTransferred: boolean; asset?: SubmissionAsset };

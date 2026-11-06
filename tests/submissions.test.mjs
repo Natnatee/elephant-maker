@@ -277,7 +277,7 @@ test("client saves validated documents with same-origin/no-store and uploads pre
   t.mock.method(globalThis, "fetch", async (url, options) => {
     const body = JSON.parse(options.body);
     calls.push({ url, options, body });
-    return Response.json(body.action === "prepare" ? prepared : body.action === "prepare-thumbnail" ? { path: `${prepared.path}.thumb.webp`, token: "thumb-token" } : body.action === "complete" ? asset(3) : { document: body.document, status: "draft", updatedAt: null });
+    return Response.json(body.action === "prepare" ? prepared : body.action === "prepare-thumbnail" ? { path: `${prepared.path}.thumb.webp`, token: "thumb-token" } : body.action === "complete" ? asset(3) : { document: { ...types.emptySubmission(projectId), ...body.patch }, status: "draft", updatedAt: null });
   });
   const client = loadModule("../src/lib/submission-client.ts", {
     "./submission-types": types, "./submission-validation": validation,
@@ -375,16 +375,18 @@ test("client Save sends only pruned-away original asset IDs for cleanup", async 
   const bodies = [];
   t.mock.method(globalThis, "fetch", async (_url, options) => {
     const body = JSON.parse(options.body); bodies.push(body);
-    return Response.json({ document: body.document, status: "draft", updatedAt: null });
+    return Response.json({ document: { ...original, ...body.patch }, status: "draft", updatedAt: null });
   });
   const client = loadModule("../src/lib/submission-client.ts", { "./submission-validation": validation, "./supabase/client": {} });
   const document = publishable(), unused = asset(4);
   document.assets.push(unused);
   const original = structuredClone(document);
-  const record = await client.saveSubmission(document, false);
+  const record = await client.saveSubmission(document, false, { ...original, assets: [document.assets[0]], title: "Original" });
   assert.deepEqual(bodies[0].discardAssetIds, [unused.id]);
-  assert.deepEqual(bodies[0].document.assets, [document.assets[0]]);
-  assert.deepEqual(record.document, bodies[0].document);
+  assert.deepEqual(bodies[0].patch.assets, [document.assets[0]]);
+  assert.equal(bodies[0].projectId, projectId);
+  assert.equal("id" in bodies[0].patch, false);
+  assert.deepEqual(record.document, { ...original, ...bodies[0].patch });
   assert.deepEqual(document, original);
 });
 

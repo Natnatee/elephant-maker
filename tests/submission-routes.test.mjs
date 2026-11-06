@@ -211,6 +211,16 @@ test("saveProjectSubmission keeps published content/status on Save and returns t
   assert.deepEqual(state.calls.find(([action]) => action === "rpc"), ["rpc", "save_project_submission", { p_project_id: projectId, p_document: document, p_deploy: false }]);
 });
 
+test("POST merges only the requested fields into the current document", async () => {
+  const existing = { ...types.emptySubmission(projectId), title: "Keep this", summary: "Keep summary", salePrice: 42 };
+  const { routes, state } = harness({ draft: { document: existing, updated_at: null } });
+  const response = await routes.save.POST(request(undefined, { projectId, patch: { title: "Changed" }, deploy: false }));
+  assert.equal(response.status, 200);
+  assert.deepEqual(state.draft.document, { ...existing, title: "Changed" });
+  assert.equal(state.draft.document.summary, "Keep summary");
+  assert.equal(state.draft.document.salePrice, 42);
+});
+
 test("POST authenticates, enforces ownership and sanitizes RPC/backend errors", async () => {
   for (const [options, status] of [
     [{ user: null }, 401],

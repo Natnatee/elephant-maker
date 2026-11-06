@@ -20,6 +20,12 @@ try {
   try {
     assert.deepEqual(await page.locator('.sf-action-buttons button').allTextContents(), ['Preview', 'Deploy']);
     await ready(page);
+    await button(page, '＋ เพิ่มวัสดุ').click();
+    await page.getByLabel('ชื่อวัสดุ', { exact: true }).fill('Resistor');
+    const materialPrice = page.locator('.sf-material input[type="number"]').nth(1);
+    await materialPrice.focus();
+    await materialPrice.pressSequentially('60');
+    assert.equal(await materialPrice.inputValue(), '60', 'focus should select the default zero before typing a new price');
     await page.getByRole('spinbutton', { name: /ราคาขาย/ }).fill('1234.56');
     await select(page, '＋ เพิ่มภาพ', ['cover.png', 'gallery.png']);
     await select(page, '＋ เพิ่มไฟล์ 3D', ['case.stl', 'case.3mf']);

@@ -101,6 +101,7 @@ test("submission price is optional, directly after Highlight, bounded and includ
   const tags = text.indexOf('<fieldset className="sf-tags"');
   assert.ok(highlight < price && price < tags);
   assert.match(text.slice(price, tags), /type="number" min="0" max="1000000000" step="0.01"/);
+  assert.match(text.slice(price, tags), /onFocus=\{event => \{ if \(event\.currentTarget\.value === "0"\) event\.currentTarget\.select\(\); \}\}/);
   assert.doesNotMatch(text.slice(price, tags), /required/);
   assert.match(text, /update\("salePrice", event.target.value === "" \? null : event.target.valueAsNumber\)/);
   assert.match(text, /href="#sf-preview-contacts"/);
