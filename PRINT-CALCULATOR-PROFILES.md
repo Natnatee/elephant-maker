@@ -4,29 +4,30 @@
 
 - Upstream: https://github.com/SoftFever/OrcaSlicer/tree/8cdc68a6a042448622edac88199dece40246c647/resources/profiles
 - Revision: `8cdc68a6a042448622edac88199dece40246c647` (replaces `e2acd9ec06f77cf883cf3c51db9ac462a6fb0f2f`).
-- **163 exposed combinations / 151 model labels**, 2,353,223 bytes compact JSON.
-- **197 candidate combinations sliced again with the bed-aware worker; 163 passed, 34 excluded.** Every exposed combination has a positive real native 10 mm cube slice, including positive time, grams, and layer count, using the existing worker, tree support and ironing. This is an estimation smoke test, not certification of printer-ready G-code or hardware testing.
+- **106 exposed combinations / 20 selected model labels**, 3,066,091 bytes compact JSON (below the 3 MiB catalog limit).
+- The full supported upstream candidate set of 905 combinations was smoke-tested: 719 passed and 186 failed. The selected 106 combinations all have exact matching positive native 10 mm cube slice evidence, including positive time, grams, and layer count, using the existing worker, tree support and ironing. This is an estimation smoke test, not certification of printer-ready G-code or hardware testing.
 - Exact profile SHA-256, worker/test-harness/engine-JS/engine-WASM SHA-256, revision, engine `patch29`, selected bed, pass/failure and native error text are committed in `scripts/print-calculator-profile-audit.json`.
-- Brands include Bambu, Elegoo, Creality, Prusa, Anycubic, Qidi, Sovol, Artillery, Comgrow, RatRig, Tiertime, Z-Bolt and others. Full model names: run the audit command below (the JSON report lists all names).
-- A1 and CC2 keep all existing genuine nozzle/material combinations and legacy IDs. New model IDs are string slugs. `listPrinters()` preserves `{ id, label, choices: [{ nozzle, material, profileId }] }`; getters still return detached profiles and reject unsupported combinations. Default remains A1 / 0.4 / PLA.
-- Except for U1 (all four uniform nozzles with PLA), new models intentionally expose only 0.4 mm and one compatible generic material (PLA preferred, PETG if PLA unavailable), rather than importing the entire upstream catalog into the client. Nozzle choices remain 0.2/0.4/0.6/0.8 and materials remain PLA/PETG; availability is per printer.
+- Selected models: seven audited Bambu Lab models; Elegoo Centauri (CC1) and Centauri Carbon 2 (CC2); Creality K1C, K2 Plus, K2 Pro and SPARKX i7; Anycubic Kobra, Kobra 2, Kobra 3, Kobra 3 Max, Kobra S1 Max and Kobra X; Snapmaker U1.
+- `listPrinters()` preserves `{ id, label, choices: [{ nozzle, material, profileId }] }`; getters return detached profiles and reject unsupported combinations. Default remains A1 / 0.4 / PLA. Only 0.2/0.4 mm nozzles and exact PLA/PETG/ABS/TPU/ASA material types are eligible; availability is per printer and only native-audited combinations appear.
 
 ## Requested models and exclusions
 
 | Model | Result |
 | --- | --- |
-| Bambu P1S | Exposed; native smoke passed |
-| Creality SPARKX i7 Color Combo | Exposed under actual upstream model name **Creality SPARKX i7**; no invented separate Combo preset; native smoke passed |
-| Snapmaker U1 | Exposed: uniform **0.2 / 0.4 / 0.6 / 0.8 mm + PLA**, all native tree+ironing passed using **High Temp Plate** |
+| Bambu Lab | Seven selected models exposed; every listed combination passed the exact native audit |
+| Elegoo CC1 / CC2 | Exposed as **Elegoo Centauri** / **Elegoo Centauri Carbon 2**; only audited combinations |
+| Creality | K1C, K2 Plus, K2 Pro and **SPARKX i7** exposed; no invented Combo alias |
+| Anycubic Kobra | Kobra, Kobra 2, Kobra 3, Kobra 3 Max, Kobra S1 Max and Kobra X exposed; S1 Max and X currently have PETG only |
+| Snapmaker U1 | Exposed with audited 0.2/0.4 PLA and 0.4 TPU combinations; upstream PETG is typed as PET and is not renamed |
 | Bambu P2S | Real profile, excluded: native macro parser lacks `initial_no_support_filament_id` |
 | Bambu X2D | Real profile, excluded: current bed-aware run first fails at `initial_no_support_filament_id` in `machine_start_gcode`, line 75. Earlier forced-Textured run reached `nozzle_diameter_at_nozzle_id`; neither variable is synthesized |
 | Bambu X2C | No actual machine profile found; not aliased to X1C/X2D |
 | Flashforge | Candidate machines found but selected native combinations failed; excluded, not silently replaced |
 | Voron | No combination passes the conservative explicit-list policy; no evaluated condition or generic fallback |
 
-Other failures include newer Bambu machines, some Creality/Anycubic/Qidi/Anker/Dremel/Flsun machines and belt/bed placement constraints. See committed audit for all 34 exact failures. Worker bed selection now prefers the machine's `default_bed_type` only when both filament bed temperatures are enabled (>0), otherwise enabled Textured, then enabled High Temp/Cool/Engineering in deterministic order. It does not modify temperature fields. Unknown/disabled beds fail clearly. A1/CC2 retain Textured. Dremel 3D20 is newly excluded because it has no enabled supported bed temperatures; its former native success did not prove a valid bed choice. Unsupported upstream macro variables still require an engine fix. Do not strip macros, synthesize temperatures or substitute another printer to make smoke tests green.
+Other failures include newer Bambu machines, some Creality/Anycubic/Qidi/Anker/Dremel/Flsun machines and belt/bed placement constraints. See committed audit for all 186 exact failures in the full candidate set. Worker bed selection now prefers the machine's `default_bed_type` only when both filament bed temperatures are enabled (>0), otherwise enabled Textured, then enabled High Temp/Cool/Engineering in deterministic order. It does not modify temperature fields. Unknown/disabled beds fail clearly. A1/CC2 retain Textured. Dremel 3D20 is newly excluded because it has no enabled supported bed temperatures; its former native success did not prove a valid bed choice. Unsupported upstream macro variables still require an engine fix. Do not strip macros, synthesize temperatures or substitute another printer to make smoke tests green.
 
-U1's upstream `Generic PETG @U1` presets inherit `filament_type: ["PET"]` from `Generic PETG @System` at this revision. They therefore fail the exact PETG type contract and are **not** exposed or renamed. Mixed 0.4+0.6 U1 presets are not representable by a single-nozzle choice and are excluded. All four PLA nozzles have a genuine half-nozzle Standard process. This is a single-material estimate, not multi-tool switching certification.
+U1's upstream `Generic PETG @U1` presets inherit `filament_type: ["PET"]` from `Generic PETG @System` at this revision. They therefore fail the exact PETG type contract and are **not** exposed or renamed. Mixed-nozzle presets are excluded. This is a single-material estimate, not multi-tool switching certification.
 
 ## Selection and compatibility
 

@@ -19,12 +19,18 @@ test('pinned flattened profiles explicitly support the selected machine', () => 
     assert.equal(Number(p.process.layer_height), p.nozzle / 2);
   }
 });
-test('A1 default and all nozzle/material choices; CC2 only genuine combinations', () => {
-  for (const nozzle of exports.nozzleChoices) for (const material of exports.materialChoices) assert.ok(exports.getCalculatorProfile('bambu-a1', nozzle, material));
+test('selected printer set, restricted nozzles and genuine material choices', () => {
+  assert.deepEqual(Array.from(exports.nozzleChoices), [0.2, 0.4]);
+  assert.deepEqual(Array.from(exports.materialChoices), ['PLA', 'PETG', 'ABS', 'TPU', 'ASA']);
   assert.equal(exports.getCalculatorProfile('bambu-a1', 0.4, 'PLA').id, 'bambu-a1-0.4-pla');
   assert.throws(() => exports.getCalculatorProfile('elegoo-cc2', 0.2, 'PLA'), /Unsupported/);
   assert.throws(() => exports.getCalculatorProfile('elegoo-cc2', 0.4, 'PETG'), /Unsupported/);
   assert.throws(() => exports.getCalculatorProfile('unknown', 0.4, 'PLA'), /Unsupported/);
+  assert.deepEqual(Array.from(new Set(catalog.profiles.map(p => p.label))).sort(), [
+    'Anycubic Kobra', 'Anycubic Kobra 2', 'Anycubic Kobra 3', 'Anycubic Kobra 3 Max', 'Anycubic Kobra S1 Max', 'Anycubic Kobra X',
+    'Bambu Lab A1', 'Bambu Lab A1 mini', 'Bambu Lab P1P', 'Bambu Lab P1S', 'Bambu Lab X1', 'Bambu Lab X1 Carbon', 'Bambu Lab X1E',
+    'Creality K1C', 'Creality K2 Plus', 'Creality K2 Pro', 'Creality SPARKX i7', 'Elegoo Centauri', 'Elegoo Centauri Carbon 2', 'Snapmaker U1',
+  ].sort());
 });
 test('catalog validation rejects native settings injection and returns detached copies', () => {
   const p = exports.getCalculatorProfileById('bambu-a1-0.4-pla');
@@ -42,14 +48,16 @@ test('every exposed profile has exact native smoke evidence and bounded unique c
   assert.equal(audit.auditSchema, 'cube-v2');
   assert.ok(Buffer.byteLength(JSON.stringify(catalog)) < 3 * 1024 * 1024);
   assert.equal(new Set(catalog.profiles.map(p => p.id)).size, catalog.profiles.length);
-  assert.ok(exports.listPrinters().length > 100);
+  assert.equal(exports.listPrinters().length, 20);
+  assert.equal(catalog.profiles.length, 106);
   assert.ok(exports.getCalculatorProfile('bambu-lab-p1s', 0.4, 'PLA'));
   assert.ok(exports.getCalculatorProfile('creality-sparkx-i7', 0.4, 'PLA'));
   for (const nozzle of exports.nozzleChoices) {
     const u1 = exports.getCalculatorProfile('snapmaker-u1', nozzle, 'PLA');
     assert.equal(audit.results.find(r => r.id === u1.id)?.bedType, 'High Temp Plate');
-    assert.throws(() => exports.getCalculatorProfile('snapmaker-u1', nozzle, 'PETG'), /Unsupported/);
   }
+  assert.throws(() => exports.getCalculatorProfile('snapmaker-u1', 0.2, 'TPU'), /Unsupported/);
+  assert.ok(exports.getCalculatorProfile('snapmaker-u1', 0.4, 'TPU'));
   for (const p of catalog.profiles) {
     const hash = createHash('sha256').update(JSON.stringify(p)).digest('hex');
     assert.ok(audit.results.some(r => r.id === p.id && r.sha256 === hash && r.passed), p.id);

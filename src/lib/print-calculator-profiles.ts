@@ -1,7 +1,7 @@
 import catalog from '@/assets/print-calculator-profiles.json';
 
-export type CalculatorNozzle = 0.2 | 0.4 | 0.6 | 0.8;
-export type CalculatorMaterial = 'PLA' | 'PETG';
+export type CalculatorNozzle = 0.2 | 0.4;
+export type CalculatorMaterial = 'PLA' | 'PETG' | 'ABS' | 'TPU' | 'ASA';
 export type CalculatorPrinterId = string;
 export type NativeCalculatorProfile = Record<string, string | string[]>;
 export interface CalculatorProfile {
@@ -15,8 +15,8 @@ export interface CalculatorProfile {
   process: NativeCalculatorProfile;
   filament: NativeCalculatorProfile;
 }
-export const nozzleChoices = [0.2, 0.4, 0.6, 0.8] as const;
-export const materialChoices = ['PLA', 'PETG'] as const;
+export const nozzleChoices = [0.2, 0.4] as const;
+export const materialChoices = ['PLA', 'PETG', 'ABS', 'TPU', 'ASA'] as const;
 export const calculatorDefaults = { printerId: 'bambu-a1', nozzle: 0.4, material: 'PLA' } as const;
 const profiles = catalog.profiles as unknown as CalculatorProfile[];
 export const printers = Array.from(new Set(profiles.map(p => p.printerId))).map(id => ({

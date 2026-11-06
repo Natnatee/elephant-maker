@@ -16,6 +16,8 @@ const libraryEntries = new Map((library.filament_list ?? []).map(x => [x.name, x
 const priority = ['BBL', 'Elegoo', 'Creality', 'Snapmaker', 'Prusa', 'Anycubic', 'Qidi', 'Flashforge', 'Sovol', 'Voron'];
 const vendors = (await readdir(root)).filter(x => x.endsWith('.json')).map(x => x.slice(0, -5)).sort((a,b) => (priority.indexOf(a) < 0 ? 999 : priority.indexOf(a)) - (priority.indexOf(b) < 0 ? 999 : priority.indexOf(b)) || a.localeCompare(b));
 const slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const supportedMaterials = ['PLA', 'PETG', 'ABS', 'TPU', 'ASA'];
+const supportedNozzles = [0.2, 0.4];
 for (const vendor of vendors) {
   const index = JSON.parse(await readFile(pathResolve(root, vendor + '.json'), 'utf8'));
   if (!index.machine_list || !index.process_list || !index.filament_list) continue;
@@ -42,7 +44,7 @@ for (const vendor of vendors) {
   const processes = [], filaments = [];
   for (const [list, target] of [[index.process_list, processes], [index.filament_list, filaments]]) {
     for (const entry of list) {
-      if (target === filaments && !/^Generic (PLA|PETG)(?:\s|$)/i.test(entry.name)) continue;
+      if (target === filaments && !new RegExp(`^Generic (${supportedMaterials.join('|')})(?:\\s|$)`, 'i').test(entry.name)) continue;
       try { const p = await resolve(entry.name); if (p.instantiation === 'true') target.push(p); }
       catch (e) { exclusions.push({ vendor, name: entry.name, reason: e.message }); }
     }
@@ -55,7 +57,7 @@ for (const vendor of vendors) {
       if (machine.instantiation !== 'true') continue;
       const nozzle = Number(machine.nozzle_diameter?.[0]);
       if (machine.printer_model === 'Snapmaker U1' && machine.nozzle_diameter.some(value => Number(value) !== nozzle)) continue;
-      if ((machine.printer_technology && machine.printer_technology !== 'FFF') || ![0.2,0.4,0.6,0.8].includes(nozzle)) continue;
+      if ((machine.printer_technology && machine.printer_technology !== 'FFF') || !supportedNozzles.includes(nozzle)) continue;
       const candidates = processes.filter(p => compatible(p, entry.name) && /standard/i.test(p.name) && Math.abs(Number(p.layer_height) - nozzle / 2) < 0.00001);
       candidates.sort((a,b) => Number(b.name === machine.default_print_profile) - Number(a.name === machine.default_print_profile) || a.name.localeCompare(b.name));
       const process = candidates[0];
@@ -63,8 +65,8 @@ for (const vendor of vendors) {
       const label = machine.printer_model || entry.name.replace(/\s*\(?0\.[2468] nozzle\)?$/, '');
       const printerId = label === 'Bambu Lab A1' ? 'bambu-a1' : label === 'Elegoo Centauri Carbon 2' ? 'elegoo-cc2' : slug(label);
       let added = 0;
-      for (const material of ['PLA','PETG']) {
-        const matches = filaments.filter(f => f.filament_type?.[0] === material && compatible(f, entry.name) && (!f.compatible_prints?.length || f.compatible_prints.includes(process.name)) && !f.compatible_prints_condition?.trim()).sort((a,b) => a.name.localeCompare(b.name));
+      for (const material of supportedMaterials) {
+        const matches = filaments.filter(f => f.name.toLowerCase().startsWith(`generic ${material.toLowerCase()}`) && f.filament_type?.[0] === material && compatible(f, entry.name) && (!f.compatible_prints?.length || f.compatible_prints.includes(process.name)) && !f.compatible_prints_condition?.trim()).sort((a,b) => a.name.localeCompare(b.name));
         if (!matches.length) continue;
         const filament = matches[0];
         const id = `${printerId}-${nozzle}-${material.toLowerCase()}`;
@@ -72,14 +74,19 @@ for (const vendor of vendors) {
         profiles.push({ id, printerId, label, nozzle, material, profile: { printer: entry.name, process: process.name, filament: filament.name }, machine, process, filament });
         added++;
       }
-      if (!added) exclusions.push({ vendor, name: entry.name, reason: 'No explicitly compatible Generic PLA/PETG without conditions' });
+      if (!added) exclusions.push({ vendor, name: entry.name, reason: `No explicitly compatible Generic ${supportedMaterials.join('/')} without conditions` });
     } catch (e) { exclusions.push({ vendor, name: entry.name, reason: e.message }); }
   }
 }
 if (!profiles.some(p => p.id === 'bambu-a1-0.4-pla')) throw new Error('Missing default');
-// Keep the eagerly imported client catalog bounded: legacy choices plus one genuine
-// 0.4 mm combination per model. PLA is preferred, otherwise explicitly compatible PETG.
-const selected = profiles.filter(p => ['bambu-a1', 'elegoo-cc2', 'snapmaker-u1'].includes(p.printerId) || (p.nozzle === 0.4 && p === profiles.find(q => q.printerId === p.printerId && q.nozzle === 0.4)));
+const selectedLabels = new Set([
+  'Bambu Lab A1', 'Bambu Lab A1 mini', 'Bambu Lab P1P', 'Bambu Lab P1S', 'Bambu Lab X1', 'Bambu Lab X1 Carbon', 'Bambu Lab X1E',
+  'Elegoo Centauri', 'Elegoo Centauri Carbon 2',
+  'Creality K1C', 'Creality K2 Plus', 'Creality K2 Pro', 'Creality SPARKX i7',
+  'Anycubic Kobra', 'Anycubic Kobra 2', 'Anycubic Kobra 3', 'Anycubic Kobra 3 Max', 'Anycubic Kobra S1 Max', 'Anycubic Kobra X',
+  'Snapmaker U1',
+]);
+const selected = profiles.filter(p => selectedLabels.has(p.label));
 let exposed = selected;
 if (!process.argv.includes('--candidates')) {
   const audit = JSON.parse(await readFile(new URL('./print-calculator-profile-audit.json', import.meta.url), 'utf8'));
@@ -96,4 +103,4 @@ if (!process.argv.includes('--candidates')) {
 const catalog = { source, revision, profiles: exposed };
 await writeFile(new URL('../src/assets/print-calculator-profiles.json', import.meta.url), JSON.stringify(catalog) + '\n');
 await writeFile(new URL('../.local-firmware/print-profile-exclusions.json', import.meta.url), JSON.stringify(exclusions, null, 2));
-console.log(JSON.stringify({ revision, profiles: exposed.length, machines: new Set(exposed.map(p=>p.printerId)).size, bytes: JSON.stringify(catalog).length, exclusions: exclusions.length, names: [...new Set(exposed.map(p=>p.label))] }, null, 2));
+console.log(JSON.stringify({ revision, profiles: exposed.length, machines: new Set(exposed.map(p=>p.printerId)).size, materials: Object.fromEntries(supportedMaterials.map(material => [material, exposed.filter(p => p.material === material).length])), nozzles: Object.fromEntries(supportedNozzles.map(nozzle => [nozzle, exposed.filter(p => p.nozzle === nozzle).length])), bytes: JSON.stringify(catalog).length, exclusions: exclusions.length, names: [...new Set(exposed.map(p=>p.label))] }, null, 2));
