@@ -28,7 +28,7 @@ const common = {
   "next/link": link,
   "next/image": () => null,
 };
-const card = { id: "sale", slug: "sale", title: "Sale project", ownerName: "Owner", tags: [], hasFlash: false, has3d: false, content: { salePrice: 0 } };
+const card = { id: "sale", slug: "sale", title: "Sale project", ownerName: "Owner", tags: [], hasFlash: false, has3d: false, salePrice: 0 };
 
 test("sale price UI accepts zero and exact cents, rejects invalid legacy values", () => {
   for (const value of [0, 0.29, 1.01, 999999999.99, 1e9]) assert.equal(sale.isSalePrice(value), true);
@@ -46,7 +46,7 @@ const { ProjectExplorer } = load("../src/components/project-explorer.tsx", {
 });
 test("explorer adds only the sale badge in the existing capability container, including sale-only cards", () => {
   for (const price of [0, 12.34, null, undefined]) {
-    const html = renderToStaticMarkup(React.createElement(ProjectExplorer, { projects: [{ ...card, content: { salePrice: price } }] }));
+    const html = renderToStaticMarkup(React.createElement(ProjectExplorer, { projects: [{ ...card, salePrice: price }] }));
     assert.equal(html.includes('class="card-sale-badge"'), price != null);
     assert.equal(html.includes('class="card-capabilities"'), price != null);
     assert.ok(html.includes("Sale project"));
@@ -63,7 +63,7 @@ const { ProjectContent } = load("../src/app/projects/[slug]/page.tsx", {
   "next/navigation": { notFound() { throw Error("not found"); } },
   "@/lib/data": {
     getProjectDetails: async () => ({ project: { ...card, content: { salePrice: currentPrice, contacts, blocks: [], modelIds: [] } }, owner: { name: "Owner" }, materials: [], files: [], tags: [] }),
-    getProjectCards: async () => [{ ...card, id: "related" }],
+    getProjectCards: async () => [{ ...card, id: "related", salePrice: 0 }],
   },
   "@/lib/supabase/server": { createClient: async () => ({ auth: { getUser: async () => ({ data: { user: null }, error: null }) } }) },
   "@/lib/project-content": { safeContentUrl: value => value },

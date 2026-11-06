@@ -12,14 +12,36 @@ function load(file, imports = {}) {
   const testModule = { exports: {} };
   new Function("require", "module", "exports", outputText)((name) => {
     if (name in imports) return imports[name];
-    if (name === "@/components/language-provider") return languageMock;
-    if (["react/jsx-runtime", "node:fs/promises", "node:path", "next/og", "next/image"].includes(name)) return require(name);
+    if (name === "@/components/language-provider" || name === "./language-provider") return languageMock;
+    if (["react", "react/jsx-runtime", "node:fs/promises", "node:path", "next/og", "next/image"].includes(name)) return require(name);
     throw Error(`Unexpected import ${name}`);
   }, testModule, testModule.exports);
   return testModule.exports;
 }
 const metadata = load("../src/lib/project-metadata.ts");
 const project = { slug: "example", title: "เครื่องรดน้ำต้นไม้", highlight: "ประหยัดน้ำ ใช้งานง่าย", summary: "PRIVATE SUMMARY", cover: "", status: "published" };
+const { ProjectExplorer } = load("../src/components/project-explorer.tsx", {
+  "next/link": ({ href, children, ...props }) => React.createElement("a", { href, ...props }, children),
+  "next/image": props => React.createElement("img", { src: props.src, alt: props.alt, loading: props.loading, fetchPriority: props.fetchPriority, className: props.className }),
+  "@/lib/project-search": { useProjectSearch: () => ({ search: "", sort: "newest" }), updateProjectSearch() {} },
+  "@/lib/project-filter": { filterProjects: projects => projects },
+  "@/lib/project-sale": { isSalePrice: value => typeof value === "number" && value >= 0 },
+  "@/lib/submission-types": { PROJECT_TAGS: [] },
+  "./icons": { Icon: () => null },
+  "./project-card-actions": { ProjectCardActions: () => null },
+});
+test("home project cards SSR title and prioritize cover while keeping summary/tags hidden", () => {
+  const html = renderToStaticMarkup(React.createElement(ProjectExplorer, { projects: [{
+    id: "project-1", slug: "example", title: "เครื่องรดน้ำต้นไม้", summary: "คู่มือทำตามได้", category: "บ้านและสวน",
+    cover: "/cover.jpg", coverThumbnail: "/cover-thumb.jpg", publishedAt: "2026-01-01", featured: false,
+    ownerName: "Maker", tags: ["บ้านและสวน", "ป้ายทดสอบแท็ก"], salePrice: null, hasFlash: false, has3d: false,
+  }] }));
+  assert.match(html, /<h2[^>]*>เครื่องรดน้ำต้นไม้<\/h2>/);
+  assert.doesNotMatch(html, /คู่มือทำตามได้|ป้ายทดสอบแท็ก/);
+  assert.match(html, /src="\/cover-thumb.jpg"/);
+  assert.match(html, /loading="eager"/);
+  assert.match(html, /fetchPriority="high"/);
+});
 test("public metadata uses canonical production origin and highlight only", () => {
   const previous = process.env.NEXT_PUBLIC_SITE_URL;
   process.env.NEXT_PUBLIC_SITE_URL = "https://maker.example/base?preview=1";

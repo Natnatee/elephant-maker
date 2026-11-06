@@ -1,7 +1,7 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import type { Database, Json } from "@/lib/supabase/database.types";
-import type { Project, ProjectDetails, ProjectStatus, Profile, Tag } from "@/lib/types";
+import type { Project, ProjectCard, ProjectDetails, ProjectStatus, Profile, Tag } from "@/lib/types";
 import { validateSubmissionDocument } from "@/lib/submission-validation";
 import { projectAssetUrl, projectThumbnailUrl, type SubmissionDocument } from "@/lib/submission-types";
 
@@ -104,7 +104,7 @@ export async function getProjectDetails(id: string, preview = false): Promise<(P
   };
 }
 
-export async function getProjectCards(): Promise<(Project & { ownerName: string; tags: string[]; hasFlash: boolean; has3d: boolean })[]> {
+export async function getProjectCards(): Promise<ProjectCard[]> {
   const projects = await getProjects();
   if (!projects.length) return [];
   const client = await createClient();
@@ -117,6 +117,14 @@ export async function getProjectCards(): Promise<(Project & { ownerName: string;
   const owners = new Map(profiles.data.map((profile) => [profile.id, profile.name]));
   return projects.map((project) => {
     const content = (project as ContentProject).content;
-    return { ...project, ownerName: owners.get(project.ownerId) || "Maker", tags: [...new Set([...(content?.tags ?? [project.category]), ...tags.data.flatMap((row) => row.project_id === project.id && row.tags ? [row.tags.name] : [])])], hasFlash: Boolean(content?.firmwareId && content.boardId), has3d: Boolean(content?.modelIds.some((id) => content.assets.some((asset) => asset.id === id && asset.kind === "model"))) };
+    return {
+      id: project.id, slug: project.slug, title: project.title, summary: project.summary, category: project.category,
+      cover: project.cover, coverThumbnail: project.coverThumbnail, publishedAt: project.publishedAt, featured: project.featured,
+      ownerName: owners.get(project.ownerId) || "Maker",
+      tags: [...new Set([...(content?.tags ?? [project.category]), ...tags.data.flatMap((row) => row.project_id === project.id && row.tags ? [row.tags.name] : [])])],
+      salePrice: content?.salePrice,
+      hasFlash: Boolean(content?.firmwareId && content.boardId),
+      has3d: Boolean(content?.modelIds.some((id) => content.assets.some((asset) => asset.id === id && asset.kind === "model"))),
+    };
   });
 }

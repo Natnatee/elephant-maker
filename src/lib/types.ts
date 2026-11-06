@@ -32,6 +32,14 @@ export interface Project {
   flashDemo?: "esp32-c3-check";
 }
 
+export type ProjectCard = Pick<Project, "id" | "slug" | "title" | "summary" | "category" | "cover" | "coverThumbnail" | "publishedAt" | "featured"> & {
+  ownerName: string;
+  tags: string[];
+  salePrice?: number | null;
+  hasFlash: boolean;
+  has3d: boolean;
+};
+
 export interface Profile {
   id: string;
   name: string;
