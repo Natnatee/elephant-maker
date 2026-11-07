@@ -38,7 +38,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
 }
 
 export default function ProjectPage(props: Props) {
-  return <main className="project-detail-page"><div className="container project-detail-container"><Link href="/" className="project-back-link"><T text="← กลับไปสำรวจผลงาน" /></Link><Suspense fallback={<p role="status"><T text="กำลังโหลดรายละเอียดผลงาน…" /></p>}><ProjectContent {...props} /></Suspense></div></main>;
+  return <main className="project-detail-page"><div className="container project-detail-container"><Link href="/" className="project-back-link"><T text="← กลับไปสำรวจผลงาน" /></Link><Suspense fallback={<div className="project-loading" role="status" aria-live="polite"><span className="project-loading-spinner" aria-hidden="true" /><span><T text="กำลังโหลดรายละเอียดผลงาน…" /></span></div>}><ProjectContent {...props} /></Suspense></div></main>;
 }
 
 function Contact({ contact }: { contact: SubmissionContact }) {
@@ -89,7 +89,7 @@ function ProjectView({ details, cards, preview }: {
     {preview && <p role="status" className="muted"><T text="ตัวอย่างฉบับที่บันทึกไว้ · เฉพาะเจ้าของผลงาน" /></p>}
     <ProjectOwnerEditLink projectId={project.id} ownerId={project.ownerId} />
     <section className="panel project-detail-hero" aria-labelledby="project-title">
-      {project.cover ? <ProjectGallery cover={project.cover} title={project.title} images={project.images} unoptimized={preview} /> : <div className="empty-state"><T text="ยังไม่มีภาพผลงาน" /></div>}
+      {project.cover ? <ProjectGallery cover={project.cover} title={project.title} images={project.images} /> : <div className="empty-state"><T text="ยังไม่มีภาพผลงาน" /></div>}
       <div className="project-hero-info"><p className="project-hero-category">{tags.map(tag => tag.name).join(" · ")}</p><h1 id="project-title">{project.title || <T text="ผลงานที่ยังไม่ได้ตั้งชื่อ" />}</h1>{project.highlight && <p className="project-highlight">{project.highlight}</p>}<div className="project-hero-meta"><span>{owner?.name || "Maker"}</span></div>
         {(hasFlash || models.length > 0 || selling) && <div className="project-hero-buttons">
           {selling && <a className="button project-sale-button" href="#project-contacts">{document!.salePrice === 0 ? <T text="ฟรี" /> : <T text="ราคาขาย {price} บาท" values={{ price: formatSalePrice(document!.salePrice!) }} />}</a>}

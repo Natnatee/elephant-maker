@@ -248,3 +248,27 @@ test("OG generates only a centered cover or neutral PNG and never requests draft
   }
   await assert.rejects(image({ params: Promise.resolve({ slug: "missing" }) }), /NOT_FOUND/);
 });
+test("project detail loading and gallery render centered spinner, skeletons and eager gated thumbnails", () => {
+  const { default: ProjectLoading } = load("../src/app/projects/[slug]/loading.tsx");
+  const loadingHtml = renderToStaticMarkup(React.createElement(ProjectLoading));
+  assert.match(loadingHtml, /class="project-loading"/);
+  assert.match(loadingHtml, /class="project-loading-spinner"/);
+  assert.match(loadingHtml, /กำลังโหลดรายละเอียดผลงาน…/);
+
+  const pageSource = readFileSync(new URL("../src/app/projects/[slug]/page.tsx", import.meta.url), "utf8");
+  assert.match(pageSource, /className="project-loading"/);
+  assert.match(pageSource, /className="project-loading-spinner"/);
+
+  const { ProjectGallery } = load("../src/components/project-gallery.tsx", {
+    "next/image": props => React.createElement("img", { src: props.src, alt: props.alt, loading: props.loading, className: props.className }),
+  });
+  const galleryHtml = renderToStaticMarkup(React.createElement(ProjectGallery, {
+    cover: "/api/projects/p1/assets/cover",
+    title: "ตัวอย่าง",
+    images: [{ src: "/api/projects/p1/assets/second", alt: "รูปที่สอง" }],
+  }));
+  assert.match(galleryHtml, /class="project-gallery-main image-skeleton"/);
+  assert.equal((galleryHtml.match(/class="project-gallery-thumbnail[^"]*image-skeleton"/g) || []).length, 2);
+  assert.equal((galleryHtml.match(/disabled=""/g) || []).length, 2);
+  assert.equal((galleryHtml.match(/loading="eager"/g) || []).length, 3);
+});
