@@ -36,7 +36,7 @@ type Tool = "pencil" | "eraser" | "fill" | "line" | "rect" | "rectFill" | "circl
 type Pt = { x: number; y: number };
 type Box = { x: number; y: number; w: number; h: number };
 type Drag =
-  | { kind: "draw"; last: Pt; color: number; buf: Uint8Array }
+  | { kind: "draw"; last: Pt; color: number; buf: Uint8Array; brush: number }
   | { kind: "shape"; start: Pt; color: number; buf: Uint8Array }
   | { kind: "select"; start: Pt }
   | { kind: "move"; start: Pt; origin: Box; base: Uint8Array; lifted: Uint8Array; buf: Uint8Array };
@@ -56,39 +56,63 @@ const TOOL_GROUPS: { label: string; tools: { id: Tool; icon: PixelIconName; name
     label: "SHAPE",
     tools: [
       { id: "line", icon: "line", name: "เส้นตรง", key: "L" },
-      { id: "select", icon: "select", name: "ครอบ / ย้าย", key: "M" },
+      { id: "select", icon: "select", name: "ครอบ/ย้าย", key: "M" },
       { id: "rect", icon: "rect", name: "สี่เหลี่ยม", key: "R" },
       { id: "rectFill", icon: "rectFill", name: "สี่เหลี่ยมทึบ" },
-      { id: "circle", icon: "circle", name: "วงรี", key: "O" },
-      { id: "circleFill", icon: "circleFill", name: "วงรีทึบ" },
+      { id: "circle", icon: "circle", name: "วงกลม", key: "O" },
+      { id: "circleFill", icon: "circleFill", name: "วงกลมทึบ" },
     ],
   },
 ];
-const TOOL_NAME = Object.fromEntries(TOOL_GROUPS.flatMap((g) => g.tools.map((t) => [t.id, t.name]))) as Record<Tool, string>;
+
 const KEYMAP: Record<string, Tool> = { b: "pencil", e: "eraser", g: "fill", t: "text", l: "line", m: "select", r: "rect", o: "circle" };
 
 // ---------- pixel helpers ----------
 const plot = (b: Uint8Array, x: number, y: number, c: number) => {
   if (x >= 0 && x < W && y >= 0 && y < H) b[y * W + x] = c;
 };
-function line(b: Uint8Array, x0: number, y0: number, x1: number, y1: number, c: number) {
+
+// Multi-pixel brush stamp
+function plotBrush(b: Uint8Array, cx: number, cy: number, size: number, c: number) {
+  if (size <= 1) {
+    plot(b, cx, cy, c);
+    return;
+  }
+  const half = Math.floor(size / 2);
+  const x0 = cx - half;
+  const y0 = cy - half;
+  for (let dy = 0; dy < size; dy++) {
+    for (let dx = 0; dx < size; dx++) {
+      plot(b, x0 + dx, y0 + dy, c);
+    }
+  }
+}
+
+// Bresenham line with brush stamping
+function lineBrush(b: Uint8Array, x0: number, y0: number, x1: number, y1: number, size: number, c: number) {
   const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0);
   const sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
   let err = dx + dy;
   for (;;) {
-    plot(b, x0, y0, c);
+    plotBrush(b, x0, y0, size, c);
     if (x0 === x1 && y0 === y1) break;
     const e2 = 2 * err;
     if (e2 >= dy) { err += dy; x0 += sx; }
     if (e2 <= dx) { err += dx; y0 += sy; }
   }
 }
+
+function line(b: Uint8Array, x0: number, y0: number, x1: number, y1: number, c: number) {
+  lineBrush(b, x0, y0, x1, y1, 1, c);
+}
+
 function rect(b: Uint8Array, a: Pt, z: Pt, fill: boolean, c: number) {
   const x0 = Math.min(a.x, z.x), x1 = Math.max(a.x, z.x), y0 = Math.min(a.y, z.y), y1 = Math.max(a.y, z.y);
   for (let y = y0; y <= y1; y++)
     for (let x = x0; x <= x1; x++)
       if (fill || x === x0 || x === x1 || y === y0 || y === y1) plot(b, x, y, c);
 }
+
 function ellipse(b: Uint8Array, a: Pt, z: Pt, fill: boolean, c: number) {
   const x0 = Math.min(a.x, z.x), x1 = Math.max(a.x, z.x), y0 = Math.min(a.y, z.y), y1 = Math.max(a.y, z.y);
   const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, rx = (x1 - x0) / 2 + 0.5, ry = (y1 - y0) / 2 + 0.5;
@@ -97,6 +121,7 @@ function ellipse(b: Uint8Array, a: Pt, z: Pt, fill: boolean, c: number) {
     for (let x = x0; x <= x1; x++)
       if (inside(x, y) && (fill || !inside(x - 1, y) || !inside(x + 1, y) || !inside(x, y - 1) || !inside(x, y + 1))) plot(b, x, y, c);
 }
+
 function flood(b: Uint8Array, sx: number, sy: number, c: number) {
   const target = b[sy * W + sx];
   if (target === c) return;
@@ -112,6 +137,7 @@ function flood(b: Uint8Array, sx: number, sy: number, c: number) {
     if (i < N - W) stack.push(i + W);
   }
 }
+
 function stampText(b: Uint8Array, x: number, y: number, str: string, size: number, c: number) {
   let cx = x;
   for (const ch of str.toUpperCase()) {
@@ -124,6 +150,7 @@ function stampText(b: Uint8Array, x: number, y: number, str: string, size: numbe
     if (cx >= W) break;
   }
 }
+
 const constrain = (a: Pt, z: Pt): Pt => {
   const d = Math.max(Math.abs(z.x - a.x), Math.abs(z.y - a.y));
   return { x: a.x + Math.sign(z.x - a.x || 1) * d, y: a.y + Math.sign(z.y - a.y || 1) * d };
@@ -133,7 +160,7 @@ const normBox = (a: Pt, z: Pt): Box => ({
 });
 const inBox = (p: Pt, s: Box) => p.x >= s.x && p.x < s.x + s.w && p.y >= s.y && p.y < s.y + s.h;
 
-// SSD1306 page layout: 8 pages x 128 columns, bit0 = top pixel of the page.
+// SSD1306 page layout: 8 pages x 128 columns, bit0 = top pixel of page.
 function toHex(g: Uint8Array) {
   let hex = "";
   for (let page = 0; page < 8; page++)
@@ -156,6 +183,7 @@ function fromHex(hex: string) {
     }
   return g;
 }
+
 const thumbCache = new Map<string, string>();
 function thumbnail(hex: string) {
   const cached = thumbCache.get(hex);
@@ -168,9 +196,9 @@ function thumbnail(hex: string) {
   const g = fromHex(hex);
   for (let i = 0; i < N; i++) {
     const o = i * 4;
-    img.data[o] = g[i] ? 0x5e : 5;
-    img.data[o + 1] = g[i] ? 0xf2 : 8;
-    img.data[o + 2] = g[i] ? 0xff : 12;
+    img.data[o] = g[i] ? 0x5e : 3;
+    img.data[o + 1] = g[i] ? 0xf2 : 6;
+    img.data[o + 2] = g[i] ? 0xff : 10;
     img.data[o + 3] = 255;
   }
   ctx.putImageData(img, 0, 0);
@@ -180,7 +208,7 @@ function thumbnail(hex: string) {
 }
 const pad3 = (n: number) => String(n).padStart(3, "0");
 
-// ---------- component ----------
+// ---------- Main Component ----------
 export function PixelArtMaker() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const miniRef = useRef<HTMLCanvasElement>(null);
@@ -192,8 +220,10 @@ export function PixelArtMaker() {
   const [past, setPast] = useState<Uint8Array[]>([]);
   const [future, setFuture] = useState<Uint8Array[]>([]);
   const [tool, setToolState] = useState<Tool>("pencil");
-  const [zoom, setZoom] = useState(6);
+  // Default zoom 7x fills the stage completely (896x448)
+  const [zoom, setZoom] = useState(7);
   const [dots, setDots] = useState(true);
+  const [brushSize, setBrushSize] = useState(1);
   const [hover, setHover] = useState<Pt | null>(null);
   const [selection, setSelection] = useState<Box | null>(null);
   const [text, setText] = useState("HELLO");
@@ -248,205 +278,252 @@ export function PixelArtMaker() {
 
   const clear = useCallback(() => {
     const next = new Uint8Array(pixels);
-    if (selection) rect(next, { x: selection.x, y: selection.y }, { x: selection.x + selection.w - 1, y: selection.y + selection.h - 1 }, true, 0);
-    else next.fill(0);
+    if (selection) {
+      for (let y = selection.y; y < selection.y + selection.h; y++)
+        for (let x = selection.x; x < selection.x + selection.w; x++) if (x < W && y < H) next[y * W + x] = 0;
+    } else next.fill(0);
     commit(next);
   }, [pixels, selection, commit]);
 
-  // ---------- data ----------
-  const loadRecent = useCallback(async () => {
-    try {
-      const json = await (await fetch("/api/pixel-art")).json();
-      if (json.ok && Array.isArray(json.items)) setRecent(json.items);
-    } catch { /* list is optional */ }
-  }, []);
-
-  const applyArtwork = useCallback((art: Pick<Artwork, "code" | "title" | "bitmap_hex">) => {
+  const applyArtwork = useCallback((art: Artwork) => {
     commit(fromHex(art.bitmap_hex));
-    setSelection(null);
-    setTitle(art.title ?? "");
     setLoadedCode(art.code);
-    setMessage({ tone: "info", text: `เปิดผลงาน #${art.code} แล้ว — วาดต่อแล้วบันทึกจะได้รหัสใหม่` });
+    setTitle(art.title ? `${art.title} (fork)` : "");
+    setMessage({ tone: "info", text: `เปิดผลงาน #${art.code} สำเร็จ` });
   }, [commit]);
 
-  const loadByCode = useCallback(async (raw: string) => {
-    const digits = raw.replace(/\D/g, "");
-    if (!digits) return;
-    const code = digits.slice(-5).padStart(5, "0");
-    setMessage(null);
+  const loadByCode = useCallback(async (code: string) => {
+    const clean = code.trim();
+    if (!clean) return;
     try {
-      const json = await (await fetch(`/api/pixel-art?code=${code}`)).json();
-      if (json.ok && json.item) applyArtwork(json.item);
-      else setMessage({ tone: "error", text: json.error ?? "ไม่พบผลงานรหัสนี้" });
-    } catch {
-      setMessage({ tone: "error", text: "โหลดผลงานไม่สำเร็จ" });
-    }
-  }, [applyArtwork]);
-
-  useEffect(() => {
-    let unmounted = false;
-    async function init() {
-      try {
-        const json = await (await fetch("/api/pixel-art")).json();
-        if (!unmounted && json.ok && Array.isArray(json.items)) setRecent(json.items);
-      } catch { /* list is optional */ }
-      const code = new URLSearchParams(window.location.search).get("code");
-      if (code) {
-        const digits = code.replace(/\D/g, "");
-        if (digits) {
-          const cleanCode = digits.slice(-5).padStart(5, "0");
-          try {
-            const json = await (await fetch(`/api/pixel-art?code=${cleanCode}`)).json();
-            if (!unmounted && json.ok && json.item) {
-              applyArtwork(json.item);
-            }
-          } catch { /* optional */ }
-        }
+      const res = await fetch(`/api/pixel-art?code=${encodeURIComponent(clean)}`, { cache: "no-store" });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setMessage({ tone: "error", text: data.error || "ไม่พบผลงานรหัสนี้" });
+        return;
       }
+      applyArtwork(data.item);
+    } catch {
+      setMessage({ tone: "error", text: "ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์" });
     }
-    void init();
-    return () => { unmounted = true; };
   }, [applyArtwork]);
 
-  useEffect(() => {
-    if (!dropOpen) return;
-    const close = (e: PointerEvent) => {
-      if (dropRef.current && !dropRef.current.contains(e.target as Node)) setDropOpen(false);
-    };
-    window.addEventListener("pointerdown", close);
-    return () => window.removeEventListener("pointerdown", close);
-  }, [dropOpen]);
+  const loadRecent = useCallback(async () => {
+    try {
+      const res = await fetch("/api/pixel-art", { cache: "no-store" });
+      const data = await res.json();
+      if (res.ok && data.ok && Array.isArray(data.items)) setRecent(data.items);
+    } catch { /* silent */ }
+  }, []);
 
   const save = async () => {
-    if (!litCount) {
-      setMessage({ tone: "error", text: "จอยังว่างอยู่ ลองวาดอะไรสักหน่อยก่อนบันทึก" });
-      return;
-    }
+    if (saving) return;
     setSaving(true);
     setMessage(null);
-    const hex = toHex(pixels);
     try {
+      const hex = toHex(pixels);
       const res = await fetch("/api/pixel-art", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ bitmap_hex: hex, title: title.trim() }),
       });
-      const json = await res.json();
-      if (json.ok && json.code) {
-        setSaved({ code: json.code, hex });
-        setCopied(false);
-        setLoadedCode(json.code);
-        void loadRecent();
-      } else setMessage({ tone: "error", text: json.error ?? "บันทึกไม่สำเร็จ" });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setMessage({ tone: "error", text: data.error || "บันทึกไม่สำเร็จ" });
+        return;
+      }
+      setSaved({ code: data.code, hex });
+      setLoadedCode(data.code);
+      setCopied(false);
+      void loadRecent();
     } catch {
-      setMessage({ tone: "error", text: "เชื่อมต่อเซิร์ฟเวอร์ไม่ได้" });
+      setMessage({ tone: "error", text: "เกิดข้อผิดพลาดในการเชื่อมต่อ" });
     } finally {
       setSaving(false);
     }
   };
 
-  // ---------- keyboard ----------
-  const keyActions = useRef({ undo, redo, invert, clear, setTool, selection, setSelection });
+  // Mouse wheel over canvas to change brush/eraser size
   useEffect(() => {
-    keyActions.current = { undo, redo, invert, clear, setTool, selection, setSelection };
-  }, [undo, redo, invert, clear, setTool, selection, setSelection]);
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const onWheel = (e: WheelEvent) => {
+      if (tool === "pencil" || tool === "eraser") {
+        e.preventDefault();
+        setBrushSize((s) => {
+          if (e.deltaY < 0) return Math.min(8, s + 1);
+          if (e.deltaY > 0) return Math.max(1, s - 1);
+          return s;
+        });
+      }
+    };
+    canvas.addEventListener("wheel", onWheel, { passive: false });
+    return () => canvas.removeEventListener("wheel", onWheel);
+  }, [tool]);
+
+  // Click outside to close dropdown
+  useEffect(() => {
+    const handler = (e: MouseEvent) => {
+      if (dropRef.current && !dropRef.current.contains(e.target as Node)) setDropOpen(false);
+    };
+    document.addEventListener("pointerdown", handler);
+    return () => document.removeEventListener("pointerdown", handler);
+  }, []);
+
+  // Keyboard shortcuts
+  const keyActions = useRef({ undo, redo, invert, clear, setTool });
+  useEffect(() => {
+    keyActions.current = { undo, redo, invert, clear, setTool };
+  }, [undo, redo, invert, clear, setTool]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const el = e.target as HTMLElement;
-      if (el.closest("input, textarea, select, [contenteditable]")) return;
-      const a = keyActions.current;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
       const k = e.key.toLowerCase();
-      if ((e.ctrlKey || e.metaKey) && k === "z") { e.preventDefault(); if (e.shiftKey) a.redo(); else a.undo(); return; }
-      if ((e.ctrlKey || e.metaKey) && k === "y") { e.preventDefault(); a.redo(); return; }
-      if ((e.ctrlKey || e.metaKey) && k === "a") { e.preventDefault(); a.setTool("select"); a.setSelection({ x: 0, y: 0, w: W, h: H }); return; }
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (k === "escape") a.setSelection(null);
-      else if ((k === "delete" || k === "backspace") && a.selection) { e.preventDefault(); a.clear(); }
-      else if (k === "i") a.invert();
-      else if (KEYMAP[k]) a.setTool(KEYMAP[k]);
+      if ((e.ctrlKey || e.metaKey) && k === "z") {
+        e.preventDefault();
+        if (e.shiftKey) keyActions.current.redo();
+        else keyActions.current.undo();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && k === "y") {
+        e.preventDefault();
+        keyActions.current.redo();
+        return;
+      }
+      if (k === "delete" || k === "backspace") {
+        e.preventDefault();
+        keyActions.current.clear();
+        return;
+      }
+      if (k === "i" && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        keyActions.current.invert();
+        return;
+      }
+      if (k === "escape") {
+        setSelection(null);
+        return;
+      }
+      // Bracket keys [ and ] change brush size
+      if (k === "[") {
+        setBrushSize((s) => Math.max(1, s - 1));
+        return;
+      }
+      if (k === "]") {
+        setBrushSize((s) => Math.min(8, s + 1));
+        return;
+      }
+      const mapped = KEYMAP[k];
+      if (mapped) keyActions.current.setTool(mapped);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  // ---------- pointer ----------
-  const toPt = (e: React.PointerEvent<HTMLCanvasElement>): Pt => {
-    const r = e.currentTarget.getBoundingClientRect();
-    return {
-      x: Math.max(0, Math.min(W - 1, Math.floor(((e.clientX - r.left) / r.width) * W))),
-      y: Math.max(0, Math.min(H - 1, Math.floor(((e.clientY - r.top) / r.height) * H))),
-    };
-  };
+  // Initial load
+  useEffect(() => {
+    let unmounted = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/pixel-art", { cache: "no-store" });
+        const data = await res.json();
+        if (!unmounted && res.ok && data.ok && Array.isArray(data.items)) setRecent(data.items);
+      } catch { /* silent */ }
+    })();
+    return () => { unmounted = true; };
+  }, []);
 
-  const shapeInto = (buf: Uint8Array, a: Pt, z: Pt, c: number) => {
-    if (tool === "line") line(buf, a.x, a.y, z.x, z.y, c);
-    else if (tool === "rect" || tool === "rectFill") rect(buf, a, z, tool === "rectFill", c);
-    else ellipse(buf, a, z, tool === "circleFill", c);
+  // Pointer drawing handlers
+  const canvasCoord = (e: React.PointerEvent<HTMLCanvasElement>): Pt => {
+    const rectCanvas = e.currentTarget.getBoundingClientRect();
+    const x = Math.floor((e.clientX - rectCanvas.left) / zoom);
+    const y = Math.floor((e.clientY - rectCanvas.top) / zoom);
+    return { x: Math.max(0, Math.min(W - 1, x)), y: Math.max(0, Math.min(H - 1, y)) };
   };
 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (e.button !== 0 && e.button !== 2) return;
     e.preventDefault();
-    e.currentTarget.setPointerCapture(e.pointerId);
-    const p = toPt(e);
-    const color = e.button === 2 ? 0 : 1; // right click draws "off"
+    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    const p = canvasCoord(e);
+    const rightClick = e.button === 2;
+    const color = rightClick ? 0 : 1;
 
-    if (tool === "fill") { const b = new Uint8Array(pixels); flood(b, p.x, p.y, color); commit(b); return; }
-    if (tool === "text") { const b = new Uint8Array(pixels); stampText(b, p.x, p.y, text, textSize, color); commit(b); return; }
+    if (tool === "text") {
+      const next = new Uint8Array(pixels);
+      stampText(next, p.x, p.y, text, textSize, color);
+      commit(next);
+      return;
+    }
+    if (tool === "fill") {
+      const next = new Uint8Array(pixels);
+      flood(next, p.x, p.y, color);
+      commit(next);
+      return;
+    }
+    if (tool === "pencil" || tool === "eraser") {
+      const drawColor = tool === "eraser" ? 0 : color;
+      const buf = new Uint8Array(pixels);
+      plotBrush(buf, p.x, p.y, brushSize, drawColor);
+      dragRef.current = { kind: "draw", last: p, color: drawColor, buf, brush: brushSize };
+      setPreview(buf);
+      return;
+    }
     if (tool === "select") {
       if (selection && inBox(p, selection)) {
         const base = new Uint8Array(pixels);
         const lifted = new Uint8Array(selection.w * selection.h);
-        for (let j = 0; j < selection.h; j++)
-          for (let i = 0; i < selection.w; i++) {
-            const x = selection.x + i, y = selection.y + j;
-            if (x < W && y < H) { lifted[j * selection.w + i] = base[y * W + x]; base[y * W + x] = 0; }
+        for (let y = 0; y < selection.h; y++)
+          for (let x = 0; x < selection.w; x++) {
+            const bx = selection.x + x, by = selection.y + y;
+            lifted[y * selection.w + x] = base[by * W + bx];
+            base[by * W + bx] = 0;
           }
         dragRef.current = { kind: "move", start: p, origin: selection, base, lifted, buf: new Uint8Array(pixels) };
       } else {
-        setSelection(null);
         dragRef.current = { kind: "select", start: p };
+        setSelection(null);
       }
       return;
     }
-    if (tool === "pencil" || tool === "eraser") {
-      const c = tool === "eraser" ? 0 : color;
-      const buf = new Uint8Array(pixels);
-      plot(buf, p.x, p.y, c);
-      dragRef.current = { kind: "draw", last: p, color: c, buf };
-      setPreview(new Uint8Array(buf));
-      return;
-    }
-    const buf = new Uint8Array(pixels);
-    shapeInto(buf, p, p, color);
-    dragRef.current = { kind: "shape", start: p, color, buf };
-    setPreview(buf);
+    // Shape tools (line, rect, circle)
+    dragRef.current = { kind: "shape", start: p, color, buf: new Uint8Array(pixels) };
   };
 
   const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const p = toPt(e);
-    setHover((h) => (h && h.x === p.x && h.y === p.y ? h : p));
+    const p = canvasCoord(e);
+    setHover(p);
     const d = dragRef.current;
     if (!d) return;
+
     if (d.kind === "draw") {
-      line(d.buf, d.last.x, d.last.y, p.x, p.y, d.color);
+      lineBrush(d.buf, d.last.x, d.last.y, p.x, p.y, d.brush, d.color);
       d.last = p;
       setPreview(new Uint8Array(d.buf));
-    } else if (d.kind === "shape") {
-      const end = e.shiftKey && tool !== "line" ? constrain(d.start, p) : p;
-      const buf = new Uint8Array(pixels);
-      shapeInto(buf, d.start, end, d.color);
-      d.buf = buf;
-      setPreview(buf);
     } else if (d.kind === "select") {
       setSelection(normBox(d.start, p));
-    } else {
-      const box = { ...d.origin, x: d.origin.x + p.x - d.start.x, y: d.origin.y + p.y - d.start.y };
+    } else if (d.kind === "move") {
+      const dx = p.x - d.start.x, dy = p.y - d.start.y;
+      const nextBox = { ...d.origin, x: d.origin.x + dx, y: d.origin.y + dy };
       const buf = new Uint8Array(d.base);
-      for (let j = 0; j < box.h; j++)
-        for (let i = 0; i < box.w; i++) if (d.lifted[j * box.w + i]) plot(buf, box.x + i, box.y + j, 1);
+      for (let y = 0; y < d.origin.h; y++)
+        for (let x = 0; x < d.origin.w; x++) {
+          const bit = d.lifted[y * d.origin.w + x];
+          if (bit) plot(buf, nextBox.x + x, nextBox.y + y, 1);
+        }
       d.buf = buf;
-      setSelection(box);
+      setSelection(nextBox);
+      setPreview(buf);
+    } else if (d.kind === "shape") {
+      const buf = new Uint8Array(pixels);
+      const end = e.shiftKey && (tool.startsWith("rect") || tool.startsWith("circle")) ? constrain(d.start, p) : p;
+      if (tool === "line") line(buf, d.start.x, d.start.y, end.x, end.y, d.color);
+      else if (tool === "rect") rect(buf, d.start, end, false, d.color);
+      else if (tool === "rectFill") rect(buf, d.start, end, true, d.color);
+      else if (tool === "circle") ellipse(buf, d.start, end, false, d.color);
+      else if (tool === "circleFill") ellipse(buf, d.start, end, true, d.color);
+      d.buf = buf;
       setPreview(buf);
     }
   };
@@ -459,7 +536,7 @@ export function PixelArtMaker() {
     setPreview(null);
   };
 
-  // ---------- render ----------
+  // Render canvas
   useEffect(() => {
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext("2d");
@@ -469,7 +546,7 @@ export function PixelArtMaker() {
     ctx.fillStyle = "#04070b";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     if (gap) {
-      ctx.fillStyle = "#0b1620";
+      ctx.fillStyle = "#09121a";
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (!view[y * W + x]) ctx.fillRect(x * zoom, y * zoom, s, s);
     }
     ctx.fillStyle = ON_COLOR;
@@ -481,23 +558,34 @@ export function PixelArtMaker() {
         stampText(ghost, hover.x, hover.y, text, textSize, 1);
         ctx.fillStyle = "rgba(255, 204, 51, 0.75)";
         for (let i = 0; i < N; i++) if (ghost[i]) ctx.fillRect((i % W) * zoom, Math.floor(i / W) * zoom, s, s);
+      } else if (tool === "pencil" || tool === "eraser") {
+        // Show square matching brushSize
+        const half = Math.floor(brushSize / 2);
+        const bx = (hover.x - half) * zoom;
+        const by = (hover.y - half) * zoom;
+        const bw = brushSize * zoom;
+        const bh = brushSize * zoom;
+        ctx.strokeStyle = tool === "eraser" ? "#ff5c8a" : "#ffcc33";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
       } else if (tool !== "select") {
         ctx.strokeStyle = "#ffcc33";
-        ctx.lineWidth = 2;
-        ctx.strokeRect(hover.x * zoom + 1, hover.y * zoom + 1, zoom - 2, zoom - 2);
+        ctx.lineWidth = 1;
+        ctx.strokeRect(hover.x * zoom + 0.5, hover.y * zoom + 0.5, zoom - 1, zoom - 1);
       }
     }
-  }, [view, hover, zoom, dots, tool, text, textSize]);
+  }, [view, hover, zoom, dots, tool, text, textSize, brushSize]);
 
+  // Mini preview render
   useEffect(() => {
     const ctx = miniRef.current?.getContext("2d");
     if (!ctx) return;
     const img = ctx.createImageData(W, H);
     for (let i = 0; i < N; i++) {
       const o = i * 4, on = view[i];
-      img.data[o] = on ? 0x5e : 4;
-      img.data[o + 1] = on ? 0xf2 : 7;
-      img.data[o + 2] = on ? 0xff : 11;
+      img.data[o] = on ? 0x5e : 3;
+      img.data[o + 1] = on ? 0xf2 : 6;
+      img.data[o + 2] = on ? 0xff : 10;
       img.data[o + 3] = 255;
     }
     ctx.putImageData(img, 0, 0);
@@ -505,28 +593,30 @@ export function PixelArtMaker() {
 
   const copyCode = async () => {
     if (!saved) return;
-    try { await navigator.clipboard.writeText(saved.code); setCopied(true); } catch { /* clipboard blocked */ }
+    try { await navigator.clipboard.writeText(saved.code); setCopied(true); } catch { /* blocked */ }
   };
 
   const loaded = recent.find((r) => r.code === loadedCode);
 
   return (
     <div className="pxm">
+      {/* ---------- compact header ---------- */}
       <header className="pxm-head">
-        <div className="pxm-title">
-          <span className="pxm-logo"><PixelIcon name="heart" size={28} /></span>
-          <h1>PIXEL ART MAKER</h1>
+        <div className="pxm-head-left">
+          <span className="pxm-logo"><PixelIcon name="heart" size={18} /></span>
+          <h1 className="pxm-title-text">PIXEL ART MAKER</h1>
           <span className="pxm-chip">128×64 OLED</span>
         </div>
-        <p>วาดหน้าจอให้หุ่นจิ๋วของคุณ บันทึกแล้วรับ <b>รหัส 5 หลัก</b> ไว้สั่งทำหรือแฟลชลงบอร์ดได้ทันที — ไม่ต้องล็อกอิน</p>
+        <p className="pxm-tagline">วาดหน้าจอหุ่นยนต์ · บันทึกรับรหัส 5 หลักไปสั่งทำหรือแฟลชได้ทันที (ไม่ต้องล็อกอิน)</p>
       </header>
 
-      <div className="pxm-device">
-        {/* ---------- tools ---------- */}
+      {/* ---------- main studio body ---------- */}
+      <div className="pxm-body">
+        {/* Left tools palette */}
         <aside className="pxm-tools" aria-label="เครื่องมือวาด">
           {TOOL_GROUPS.map((group) => (
-            <div key={group.label} className="pxm-group">
-              <div className="pxm-label">{group.label}</div>
+            <div key={group.label} className="pxm-tool-section">
+              <span className="pxm-group-label">{group.label}</span>
               <div className="pxm-tool-grid">
                 {group.tools.map((t) => (
                   <button
@@ -538,68 +628,92 @@ export function PixelArtMaker() {
                     aria-pressed={tool === t.id}
                     onClick={() => setTool(t.id)}
                   >
-                    <PixelIcon name={t.icon} size={24} />
+                    <PixelIcon name={t.icon} size={22} />
                   </button>
                 ))}
               </div>
             </div>
           ))}
-          <div className="pxm-group">
-            <div className="pxm-label">EDIT</div>
+
+          {/* Edit actions */}
+          <div className="pxm-tool-section">
+            <span className="pxm-group-label">EDIT</span>
             <div className="pxm-tool-grid">
-              <button type="button" className="pxm-tool" data-tip="ย้อนกลับ · Ctrl+Z" aria-label="ย้อนกลับ" onClick={undo} disabled={!past.length}><PixelIcon name="undo" /></button>
-              <button type="button" className="pxm-tool" data-tip="ทำซ้ำ · Ctrl+Y" aria-label="ทำซ้ำ" onClick={redo} disabled={!future.length}><PixelIcon name="redo" /></button>
-              <button type="button" className="pxm-tool" data-tip="สลับสี · I" aria-label="สลับสี" onClick={invert}><PixelIcon name="invert" /></button>
-              <button type="button" className="pxm-tool danger" data-tip={selection ? "ลบส่วนที่ครอบ · Del" : "ล้างจอ"} aria-label="ล้างจอ" onClick={clear}><PixelIcon name="trash" /></button>
+              <button type="button" className="pxm-tool" data-tip="ย้อนกลับ · Ctrl+Z" aria-label="ย้อนกลับ" onClick={undo} disabled={!past.length}><PixelIcon name="undo" size={20} /></button>
+              <button type="button" className="pxm-tool" data-tip="ทำซ้ำ · Ctrl+Y" aria-label="ทำซ้ำ" onClick={redo} disabled={!future.length}><PixelIcon name="redo" size={20} /></button>
+              <button type="button" className="pxm-tool" data-tip="สลับสี · I" aria-label="สลับสี" onClick={invert}><PixelIcon name="invert" size={20} /></button>
+              <button type="button" className="pxm-tool danger" data-tip={selection ? "ลบส่วนที่ครอบ · Del" : "ล้างจอ"} aria-label="ล้างจอ" onClick={clear}><PixelIcon name="trash" size={20} /></button>
             </div>
           </div>
         </aside>
 
-        {/* ---------- stage ---------- */}
+        {/* Center stage with canvas */}
         <section className="pxm-stage">
-          <div className="pxm-bar">
-            <label className="pxm-template">
-              <span className="pxm-label">TEMPLATE</span>
-              <select className="pxm-select" defaultValue="oled-128x64" aria-label="แม่แบบหน้าจอ">
-                <option value="oled-128x64">OLED 0.96″ · 128 × 64</option>
-                <option disabled>OLED 0.91″ · 128 × 32 (เร็วๆ นี้)</option>
-              </select>
-            </label>
-            <div className="pxm-bar-right">
-              <div className="pxm-zoom" role="group" aria-label="ซูม">
-                <button type="button" className="pxm-mini" onClick={() => setZoom((z) => Math.max(3, z - 1))} aria-label="ซูมออก"><PixelIcon name="minus" size={16} /></button>
-                <span className="pxm-zoom-val">{zoom}×</span>
-                <button type="button" className="pxm-mini" onClick={() => setZoom((z) => Math.min(9, z + 1))} aria-label="ซูมเข้า"><PixelIcon name="plus" size={16} /></button>
-              </div>
-              <button type="button" className={`pxm-mini wide${dots ? " on" : ""}`} onClick={() => setDots((v) => !v)} aria-pressed={dots}>
-                <PixelIcon name="grid" size={16} /> <span>DOTS</span>
+          <div className="pxm-stage-bar">
+            <div className="pxm-stage-left">
+              <span className="pxm-tag-model">SSD1306 (128 × 64)</span>
+              {/* Brush size indicator for pencil & eraser */}
+              {(tool === "pencil" || tool === "eraser") && (
+                <div className="pxm-brush-control" title="หมุนลูกกลิ้งเมาส์ หรือกด [ ] เพื่อปรับขนาด">
+                  <span>ขนาด</span>
+                  <button type="button" className="pxm-brush-btn" onClick={() => setBrushSize((s) => Math.max(1, s - 1))}>-</button>
+                  <span className="pxm-brush-val">{brushSize}px</span>
+                  <button type="button" className="pxm-brush-btn" onClick={() => setBrushSize((s) => Math.min(8, s + 1))}>+</button>
+                  <span className="pxm-brush-tip">🖱️ หมุนเมาส์ปรับได้</span>
+                </div>
+              )}
+              {tool === "text" && (
+                <div className="pxm-text-bar">
+                  <input
+                    className="pxm-text-input"
+                    value={text}
+                    maxLength={21}
+                    onChange={(e) => setText(e.target.value)}
+                    placeholder="TEXT (A-Z, 0-9)"
+                    aria-label="ข้อความที่ต้องการพิมพ์"
+                  />
+                  {[1, 2, 3].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      className={`pxm-text-size-btn${textSize === n ? " on" : ""}`}
+                      onClick={() => setTextSize(n)}
+                    >
+                      {n}×
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="pxm-stage-right">
+              <button
+                type="button"
+                className={`pxm-mini-btn${dots ? " on" : ""}`}
+                onClick={() => setDots((v) => !v)}
+                aria-pressed={dots}
+              >
+                <PixelIcon name="grid" size={13} />
+                <span>ตารางพิกเซล</span>
               </button>
+
+              <div className="pxm-zoom-group" role="group" aria-label="ระดับซูม">
+                <span className="pxm-zoom-label">ซูม</span>
+                {[4, 5, 6, 7, 8].map((z) => (
+                  <button
+                    key={z}
+                    type="button"
+                    className={`pxm-zoom-btn${zoom === z ? " on" : ""}`}
+                    onClick={() => setZoom(z)}
+                  >
+                    {z}×
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
-          {tool === "text" && (
-            <div className="pxm-options">
-              <span className="pxm-label">TEXT</span>
-              <input className="pxm-input slim" value={text} maxLength={21} onChange={(e) => setText(e.target.value)} placeholder="พิมพ์ภาษาอังกฤษ / ตัวเลข" aria-label="ข้อความ" />
-              <div className="pxm-seg" role="group" aria-label="ขนาดตัวอักษร">
-                {[1, 2, 3].map((n) => (
-                  <button key={n} type="button" className={textSize === n ? "on" : ""} onClick={() => setTextSize(n)}>{n}×</button>
-                ))}
-              </div>
-              <span className="pxm-hint">คลิกบนจอเพื่อวางข้อความ</span>
-            </div>
-          )}
-          {tool !== "text" && (
-            <div className="pxm-options">
-              <span className="pxm-label">{TOOL_NAME[tool]}</span>
-              <span className="pxm-hint">
-                {tool === "select"
-                  ? "ลากเพื่อครอบ · ลากในกรอบเพื่อย้าย · Del ลบ · I สลับสี · Esc ยกเลิก"
-                  : "คลิกซ้าย = จุดติด · คลิกขวา = จุดดับ" + (tool.startsWith("rect") || tool.startsWith("circle") ? " · กด Shift ให้ได้สัดส่วนเท่ากัน" : "")}
-              </span>
-            </div>
-          )}
-
+          {/* OLED screen canvas bezel */}
           <div className="pxm-bezel">
             <div className="pxm-screen" style={{ width: W * zoom, height: H * zoom }}>
               <canvas
@@ -623,61 +737,89 @@ export function PixelArtMaker() {
             </div>
           </div>
 
+          {/* Stage status */}
           <div className="pxm-status">
             <span>X {hover ? pad3(hover.x) : "---"}</span>
             <span>Y {hover ? pad3(hover.y) : "---"}</span>
             <span className="grow" />
-            <span>ON {String(litCount).padStart(4, "0")}</span>
-            <span>1024 B</span>
+            <span>ON {String(litCount).padStart(4, "0")} / 8192 ({((litCount / N) * 100).toFixed(1)}%)</span>
+            <span>1024 B (SSD1306)</span>
           </div>
         </section>
 
-        {/* ---------- side ---------- */}
+        {/* Right side: Hardware preview, Save, and Open */}
         <aside className="pxm-side">
-          <div className="pxm-panel">
-            <div className="pxm-panel-title">PREVIEW</div>
-            <div className="pxm-panel-body">
+          {/* 1. Real 1:1 hardware preview */}
+          <div className="pxm-card">
+            <div className="pxm-card-title">HARDWARE PREVIEW</div>
+            <div className="pxm-card-body">
               <div className="pxm-mini-screen">
                 <canvas ref={miniRef} width={W} height={H} />
               </div>
-              <p className="pxm-note">หน้าตาตอนแสดงบนจอจริง (ไม่มีเส้นตาราง)</p>
+              <p className="pxm-card-note">หน้าตาบนจอจริง 0.96″</p>
             </div>
           </div>
 
-          <div className="pxm-panel">
-            <div className="pxm-panel-title">SAVE</div>
-            <div className="pxm-panel-body">
-              <input className="pxm-input" value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} placeholder="ตั้งชื่อผลงาน (ไม่บังคับ)" aria-label="ชื่อผลงาน" />
-              <button type="button" className="pxm-btn" onClick={save} disabled={saving}>
-                <PixelIcon name="save" size={18} /> {saving ? "SAVING..." : "SAVE & GET CODE"}
+          {/* 2. Save Section */}
+          <div className="pxm-card">
+            <div className="pxm-card-title">SAVE</div>
+            <div className="pxm-card-body">
+              <input
+                className="pxm-input"
+                value={title}
+                maxLength={80}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="ตั้งชื่อผลงาน (Optional)"
+                aria-label="ชื่อผลงาน"
+              />
+              <button
+                type="button"
+                className="pxm-side-btn pxm-save-btn"
+                onClick={save}
+                disabled={saving}
+              >
+                <PixelIcon name="save" size={15} />
+                <span>{saving ? "กำลังบันทึก..." : "💾 บันทึกรับรหัส 5 หลัก"}</span>
               </button>
-              <p className="pxm-note">บันทึกแล้วแก้ไข/ลบไม่ได้ ทุกครั้งที่บันทึกจะได้รหัสใหม่</p>
             </div>
           </div>
 
-          <div className="pxm-panel">
-            <div className="pxm-panel-title">OPEN</div>
-            <div className="pxm-panel-body">
-              <div className="pxm-search">
+          {/* 3. Open Section (Code Search & Recent Dropdown) */}
+          <div className="pxm-card">
+            <div className="pxm-card-title">OPEN</div>
+            <div className="pxm-card-body">
+              <div className="pxm-side-search">
                 <input
-                  className="pxm-input code"
+                  className="pxm-input pxm-search-input"
                   value={searchCode}
                   inputMode="numeric"
                   maxLength={5}
                   onChange={(e) => setSearchCode(e.target.value.replace(/\D/g, ""))}
                   onKeyDown={(e) => { if (e.key === "Enter") void loadByCode(searchCode); }}
                   placeholder="00001"
-                  aria-label="รหัสผลงาน 5 หลัก"
+                  aria-label="ค้นหารหัสผลงาน 5 หลัก"
                 />
-                <button type="button" className="pxm-btn ghost square" onClick={() => loadByCode(searchCode)} aria-label="เปิดผลงาน">
-                  <PixelIcon name="search" size={18} />
+                <button
+                  type="button"
+                  className="pxm-side-btn pxm-btn-view"
+                  onClick={() => loadByCode(searchCode)}
+                  aria-label="ดูภาพผลงาน"
+                >
+                  <PixelIcon name="search" size={13} />
+                  <span>ดูภาพ</span>
                 </button>
               </div>
 
               <div className="pxm-drop" ref={dropRef}>
-                <button type="button" className="pxm-drop-btn" onClick={() => setDropOpen((v) => !v)} aria-expanded={dropOpen}>
-                  <span>{loaded ? `#${loaded.code} ${loaded.title || "ไม่มีชื่อ"}` : "ผลงานล่าสุด"}</span>
-                  <PixelIcon name="chevron" size={16} />
+                <button
+                  type="button"
+                  className="pxm-drop-btn"
+                  onClick={() => setDropOpen((v) => !v)}
+                  aria-expanded={dropOpen}
+                  aria-label="เลือกดูผลงานล่าสุด"
+                >
+                  <span>{loaded ? `#${loaded.code} ${loaded.title || "ไม่มีชื่อ"}` : "— ผลงานล่าสุด —"}</span>
+                  <PixelIcon name="chevron" size={13} />
                 </button>
                 {dropOpen && (
                   <ul className="pxm-drop-list" role="listbox">
@@ -686,7 +828,7 @@ export function PixelArtMaker() {
                       <li key={art.code}>
                         <button type="button" onClick={() => { applyArtwork(art); setDropOpen(false); }}>
                           {/* eslint-disable-next-line @next/next/no-img-element -- generated data URL */}
-                          <img src={thumbnail(art.bitmap_hex)} alt="" width={W} height={H} />
+                          <img src={thumbnail(art.bitmap_hex)} alt="" width={44} height={22} />
                           <span className="pxm-drop-meta">
                             <b>#{art.code}</b>
                             <span>{art.title || "ไม่มีชื่อ"}</span>
@@ -704,25 +846,27 @@ export function PixelArtMaker() {
         </aside>
       </div>
 
+      {/* ---------- save success modal ---------- */}
       {saved && (
         <div className="pxm-modal" onClick={() => setSaved(null)}>
           <div className="pxm-modal-card" role="dialog" aria-modal="true" aria-label="บันทึกสำเร็จ" onClick={(e) => e.stopPropagation()}>
-            <div className="pxm-panel-title">
-              SAVED!
-              <button type="button" className="pxm-x" onClick={() => setSaved(null)} aria-label="ปิด"><PixelIcon name="close" size={14} /></button>
+            <div className="pxm-modal-head">
+              SAVED CODE!
+              <button type="button" className="pxm-modal-close" onClick={() => setSaved(null)} aria-label="ปิด"><PixelIcon name="close" size={14} /></button>
             </div>
             <div className="pxm-modal-body">
               {/* eslint-disable-next-line @next/next/no-img-element -- generated data URL */}
-              <img className="pxm-modal-art" src={thumbnail(saved.hex)} alt="ผลงานที่บันทึก" width={W * 2} height={H * 2} />
-              <p>รหัสผลงานของคุณ</p>
+              <img className="pxm-modal-art" src={thumbnail(saved.hex)} alt="ผลงานที่บันทึก" width={192} height={96} />
+              <p style={{ margin: 0, fontSize: 13, color: "var(--dim)" }}>รหัสผลงานสำหรับสั่งทำหรือแฟลชลงชิป</p>
               <div className="pxm-digits" aria-label={`รหัส ${saved.code}`}>
                 {saved.code.split("").map((d, i) => <span key={i} style={{ animationDelay: `${i * 70}ms` }}>{d}</span>)}
               </div>
               <div className="pxm-modal-actions">
-                <button type="button" className="pxm-btn" onClick={copyCode}><PixelIcon name="copy" size={18} /> {copied ? "COPIED!" : "COPY CODE"}</button>
-                <button type="button" className="pxm-btn ghost" onClick={() => setSaved(null)}>วาดต่อ</button>
+                <button type="button" className="pxm-side-btn pxm-save-btn" onClick={copyCode}>
+                  <PixelIcon name="copy" size={16} /> {copied ? "COPIED!" : "COPY CODE"}
+                </button>
+                <button type="button" className="pxm-side-btn" onClick={() => setSaved(null)}>วาดต่อ</button>
               </div>
-              <p className="pxm-note">แจ้งรหัสนี้ตอนสั่งซื้อ หรือใช้เปิดดูผลงานได้ทุกเมื่อ</p>
             </div>
           </div>
         </div>

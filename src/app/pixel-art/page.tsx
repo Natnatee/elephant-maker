@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 
 export default function PixelArtPage() {
   return (
-    <main className={pixelFont.variable}>
+    <main className={`${pixelFont.variable} pxm-page-main`}>
       <PixelArtMaker />
     </main>
   );
