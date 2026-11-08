@@ -14,6 +14,14 @@ const LANGUAGE_EVENT = "elephant-maker:language-changed";
 let memoryLocale: Locale = "th";
 function languageSnapshot(): Locale {
   try {
+    if (typeof window !== "undefined") {
+      const param = new URLSearchParams(window.location.search).get("lang");
+      if (isLocale(param)) {
+        memoryLocale = param;
+        try { localStorage.setItem(LANGUAGE_STORAGE_KEY, param); } catch { /* Ignore storage errors */ }
+        return param;
+      }
+    }
     const stored = localStorage.getItem(LANGUAGE_STORAGE_KEY);
     return isLocale(stored) ? stored : memoryLocale;
   } catch { return memoryLocale; }
@@ -37,6 +45,17 @@ function setLocale(next: Locale) {
   if (!isLocale(next)) return;
   memoryLocale = next;
   try { localStorage.setItem(LANGUAGE_STORAGE_KEY, next); } catch { /* Keep an in-memory preference when storage is disabled. */ }
+  if (typeof window !== "undefined") {
+    try {
+      const url = new URL(window.location.href);
+      if (next === "en") {
+        url.searchParams.set("lang", "en");
+      } else {
+        url.searchParams.delete("lang");
+      }
+      window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+    } catch { /* Ignore URL update errors in non-standard environments */ }
+  }
   window.dispatchEvent(new Event(LANGUAGE_EVENT));
 }
 
@@ -49,9 +68,36 @@ export function useLanguage(): LanguageContextValue {
 }
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
-  const { locale } = useLanguage();
-  useEffect(() => { document.documentElement.lang = locale; }, [locale]);
+  const { locale, setLocale } = useLanguage();
+  useEffect(() => {
+    document.documentElement.lang = locale;
+    const param = new URLSearchParams(window.location.search).get("lang");
+    if (isLocale(param) && param !== locale) {
+      setLocale(param);
+    } else if (locale === "en" && param !== "en") {
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.set("lang", "en");
+        window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+      } catch { /* Ignore history state error */ }
+    }
+  }, [locale, setLocale]);
   return <>{children}</>;
+}
+
+export function appendLocaleParam(url: string, locale: Locale): string {
+  if (locale !== "en") return url;
+  try {
+    const dummyBase = "https://elephant-maker.internal";
+    const parsed = new URL(url, dummyBase);
+    parsed.searchParams.set("lang", locale);
+    return url.startsWith("http://") || url.startsWith("https://")
+      ? parsed.href
+      : `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  } catch {
+    const separator = url.includes("?") ? "&" : "?";
+    return `${url}${separator}lang=${locale}`;
+  }
 }
 export function T({ text, values }: { text: string; values?: TranslationValues }) {
   const { t } = useLanguage();

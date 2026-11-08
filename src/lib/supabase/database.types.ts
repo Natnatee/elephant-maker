@@ -128,6 +128,18 @@ type Part = {
 export type Database = {
   public: {
     Tables: {
+      pixel_arts: Table<
+        {
+          id: number;
+          code: string;
+          title: string;
+          bitmap_hex: string;
+          created_at: string;
+        },
+        "bitmap_hex",
+        [],
+        "bitmap_hex" | "title"
+      >;
       feedback_messages: Table<{ id: number; author_id: string; body: string; created_at: string }, "body", [], "body">;
       project_reactions: Table<
         { project_id: string; user_id: string; kind: "like" | "bookmark" },

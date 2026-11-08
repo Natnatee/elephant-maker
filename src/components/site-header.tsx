@@ -12,6 +12,7 @@ import { NotificationBell } from "./notification-bell";
 const navigation = [
   { href: "/#explore", label: "สำรวจโปรเจกต์", icon: "cube" },
   { href: "/submit", label: "ฝากผลงาน", icon: "plus" },
+  { href: "/pixel-art", label: "Pixel Art Maker", icon: "pixel" },
   { href: "/print-estimate", label: "ประเมินเวลาพิมพ์ 3D", icon: "clock" },
   { href: "/feedback", label: "ฝากถึงผู้พัฒนา", icon: "chat" },
   { href: "/submit/firmware-guide", label: "คู่มือเฟิร์มแวร์", icon: "chip" },
