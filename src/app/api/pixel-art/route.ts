@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { DEFAULT_PIXEL_ARTS, PixelArtItem } from "@/lib/default-pixel-arts";
 
 const headers = { "Cache-Control": "no-store, max-age=0" };
 const reply = (body: unknown, status = 200) => Response.json(body, { status, headers });
@@ -7,39 +8,67 @@ export async function GET(request: Request) {
   try {
     const url = new URL(request.url);
     const code = url.searchParams.get("code")?.trim();
-    const client = await createClient();
 
     if (code) {
       const padded = code.padStart(5, "0");
+      let item: PixelArtItem | null = null;
+
+      try {
+        const client = await createClient();
+        const { data, error } = await client
+          .from("pixel_arts")
+          .select("id, code, title, bitmap_hex, created_at")
+          .eq("code", padded)
+          .maybeSingle();
+
+        if (!error && data) {
+          item = data as PixelArtItem;
+        }
+      } catch {
+        /* database query failed or table not ready */
+      }
+
+      if (!item) {
+        const fallback = DEFAULT_PIXEL_ARTS.find((d) => d.code === padded);
+        if (fallback) item = fallback;
+      }
+
+      if (!item) {
+        return reply({ error: "ไม่พบผลงานรหัสนี้" }, 404);
+      }
+      return reply({ ok: true, item });
+    }
+
+    // Default: Return recent artworks for dropdown/quick picker
+    let dbItems: PixelArtItem[] = [];
+    try {
+      const client = await createClient();
       const { data, error } = await client
         .from("pixel_arts")
         .select("id, code, title, bitmap_hex, created_at")
-        .eq("code", padded)
-        .maybeSingle();
+        .order("created_at", { ascending: false })
+        .limit(30);
 
-      if (error) {
-        return reply({ error: "ดึงข้อมูลผลงานไม่สำเร็จ" }, 500);
+      if (!error && Array.isArray(data)) {
+        dbItems = data as PixelArtItem[];
       }
-      if (!data) {
-        return reply({ error: "ไม่พบผลงานรหัสนี้" }, 404);
-      }
-      return reply({ ok: true, item: data });
+    } catch {
+      /* database query failed or table not ready */
     }
 
-    // Default: Return recent 30 artworks for dropdown/quick picker
-    const { data, error } = await client
-      .from("pixel_arts")
-      .select("id, code, title, bitmap_hex, created_at")
-      .order("created_at", { ascending: false })
-      .limit(30);
-
-    if (error) {
-      return reply({ error: "ดึงรายการผลงานไม่สำเร็จ" }, 500);
+    // Merge database items with default presets (no duplicates)
+    const seen = new Set(dbItems.map((it) => it.code));
+    const merged = [...dbItems];
+    for (const def of DEFAULT_PIXEL_ARTS) {
+      if (!seen.has(def.code)) {
+        merged.push(def);
+        seen.add(def.code);
+      }
     }
 
-    return reply({ ok: true, items: data ?? [] });
+    return reply({ ok: true, items: merged });
   } catch {
-    return reply({ error: "เกิดข้อผิดพลาดในการเชื่อมต่อ" }, 500);
+    return reply({ ok: true, items: DEFAULT_PIXEL_ARTS });
   }
 }
 
@@ -79,4 +108,3 @@ export async function POST(request: Request) {
     return reply({ error: "เกิดข้อผิดพลาดขณะบันทึก" }, 500);
   }
 }
-

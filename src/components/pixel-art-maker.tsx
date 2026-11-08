@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PixelIcon, type PixelIconName } from "./pixel-icons";
+import { DEFAULT_PIXEL_ARTS } from "@/lib/default-pixel-arts";
 import "./pixel-art-maker.css";
 
 const W = 128;
@@ -233,7 +234,7 @@ export function PixelArtMaker() {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<{ code: string; hex: string } | null>(null);
   const [copied, setCopied] = useState(false);
-  const [recent, setRecent] = useState<Artwork[]>([]);
+  const [recent, setRecent] = useState<Artwork[]>(DEFAULT_PIXEL_ARTS);
   const [dropOpen, setDropOpen] = useState(false);
   const [searchCode, setSearchCode] = useState("");
   const [loadedCode, setLoadedCode] = useState<string | null>(null);
