@@ -501,6 +501,11 @@ export function PixelArtMaker() {
 
   const save = async () => {
     if (saving) return;
+    const cleanTitle = title.trim();
+    if (!cleanTitle) {
+      setMessage({ tone: "error", text: "กรุณาตั้งชื่อผลงานก่อนบันทึก" });
+      return;
+    }
     setSaving(true);
     setMessage(null);
     try {
@@ -508,7 +513,7 @@ export function PixelArtMaker() {
       const res = await fetch("/api/pixel-art", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ bitmap_hex: hex, title: title.trim() }),
+        body: JSON.stringify({ bitmap_hex: hex, title: cleanTitle }),
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {

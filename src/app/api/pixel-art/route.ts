@@ -88,7 +88,35 @@ export async function POST(request: Request) {
     }
 
     const cleanTitle = typeof title === "string" ? title.trim().slice(0, 80) : "";
+    if (!cleanTitle) {
+      return reply({ error: "กรุณาระบุชื่อผลงานก่อนบันทึก" }, 400);
+    }
+
     const client = await createClient();
+
+    // เช็คชื่อซ้ำแบบ case-insensitive และ trim ช่องว่าง
+    // 1. เช็คใน DEFAULT_PIXEL_ARTS
+    const isDupDefault = DEFAULT_PIXEL_ARTS.some(
+      (d) => d.title.trim().toLowerCase() === cleanTitle.toLowerCase()
+    );
+    if (isDupDefault) {
+      return reply({ error: `มีผลงานชื่อ "${cleanTitle}" อยู่แล้ว กรุณาใช้ชื่ออื่น` }, 409);
+    }
+
+    // 2. เช็คในฐานข้อมูล Supabase
+    const { data: existing, error: checkError } = await client
+      .from("pixel_arts")
+      .select("id, title")
+      .ilike("title", cleanTitle)
+      .limit(1);
+
+    if (checkError) {
+      return reply({ error: `บันทึกไม่สำเร็จ: ${checkError.message}` }, 500);
+    }
+
+    if (existing && existing.length > 0) {
+      return reply({ error: `มีผลงานชื่อ "${cleanTitle}" อยู่แล้ว กรุณาใช้ชื่ออื่น` }, 409);
+    }
 
     const { data, error } = await client
       .from("pixel_arts")

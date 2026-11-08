@@ -493,15 +493,18 @@ body:has(.pxm) {
   gap: 5px;
 }
 .pxm-mini-screen {
-  padding: 3px;
-  background: #05070c;
-  box-shadow: inset 0 0 0 1px #1a2133;
+  padding: 0;
+  background: transparent;
+  display: flex;
+  justify-content: center;
+  align-items: center;
 }
 .pxm-mini-screen canvas {
   display: block;
-  width: 100%;
-  aspect-ratio: 2 / 1;
+  background: #000000;
   image-rendering: pixelated;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px #1a2133;
 }
 .pxm-card-note {
   margin: 0;

@@ -1,5 +1,5 @@
 -- Migration: Create pixel_arts table for Pixel Art Maker
--- Stores 128x64 monochrome OLED artworks (1024 bytes = 2048 hex characters)
+-- Stores monochrome OLED artworks (supports 64x48 up to 128x128, length between 64 and 8192 hex chars)
 -- Generates sequential 5-digit code starting from 00001 (e.g., 00001, 00002...)
 
 CREATE TABLE IF NOT EXISTS public.pixel_arts (
@@ -8,11 +8,12 @@ CREATE TABLE IF NOT EXISTS public.pixel_arts (
   title TEXT NOT NULL DEFAULT '',
   bitmap_hex TEXT NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  CONSTRAINT pixel_arts_bitmap_hex_len CHECK (length(bitmap_hex) = 2048)
+  CONSTRAINT pixel_arts_bitmap_hex_len CHECK (length(bitmap_hex) >= 64 AND length(bitmap_hex) <= 8192 AND length(bitmap_hex) % 2 = 0)
 );
 
 CREATE INDEX IF NOT EXISTS pixel_arts_code_idx ON public.pixel_arts (code);
 CREATE INDEX IF NOT EXISTS pixel_arts_created_at_idx ON public.pixel_arts (created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS pixel_arts_title_lower_idx ON public.pixel_arts (lower(trim(title)));
 
 -- Enable RLS
 ALTER TABLE public.pixel_arts ENABLE ROW LEVEL SECURITY;
@@ -30,7 +31,7 @@ ON public.pixel_arts
 FOR INSERT
 TO public, anon, authenticated
 WITH CHECK (
-  length(bitmap_hex) = 2048
+  length(bitmap_hex) >= 64 AND length(bitmap_hex) <= 8192 AND length(bitmap_hex) % 2 = 0
 );
 
 -- Seed initial 5 artworks (00001 to 00005)
