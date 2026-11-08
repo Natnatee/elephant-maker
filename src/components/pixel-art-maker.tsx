@@ -238,10 +238,18 @@ export function PixelArtMaker() {
   const [dropOpen, setDropOpen] = useState(false);
   const [searchCode, setSearchCode] = useState("");
   const [loadedCode, setLoadedCode] = useState<string | null>(null);
+  const [galleryOpen, setGalleryOpen] = useState(false);
+  const [gallerySearch, setGallerySearch] = useState("");
   const [message, setMessage] = useState<{ tone: "error" | "info"; text: string } | null>(null);
 
   const view = preview ?? pixels;
   const litCount = useMemo(() => view.reduce((sum, v) => sum + v, 0), [view]);
+
+  const filteredGallery = useMemo(() => {
+    const q = gallerySearch.trim().toLowerCase();
+    if (!q) return recent;
+    return recent.filter((a) => a.code.toLowerCase().includes(q) || a.title.toLowerCase().includes(q));
+  }, [recent, gallerySearch]);
 
   const setTool = useCallback((t: Tool) => {
     setToolState(t);
@@ -290,7 +298,7 @@ export function PixelArtMaker() {
     commit(fromHex(art.bitmap_hex));
     setLoadedCode(art.code);
     setTitle(art.title ? `${art.title} (fork)` : "");
-    setMessage({ tone: "info", text: `เปิดผลงาน #${art.code} สำเร็จ` });
+    setMessage({ tone: "info", text: `เปิดผลงาน ${art.code} สำเร็จ` });
   }, [commit]);
 
   const loadByCode = useCallback(async (code: string) => {
@@ -819,7 +827,7 @@ export function PixelArtMaker() {
                   aria-expanded={dropOpen}
                   aria-label="เลือกดูผลงานล่าสุด"
                 >
-                  <span>{loaded ? `#${loaded.code} ${loaded.title || "ไม่มีชื่อ"}` : "— ผลงานล่าสุด —"}</span>
+                  <span>{loaded ? `${loaded.code} ${loaded.title || "ไม่มีชื่อ"}` : "— ผลงานล่าสุด —"}</span>
                   <PixelIcon name="chevron" size={13} />
                 </button>
                 {dropOpen && (
@@ -831,7 +839,7 @@ export function PixelArtMaker() {
                           {/* eslint-disable-next-line @next/next/no-img-element -- generated data URL */}
                           <img src={thumbnail(art.bitmap_hex)} alt="" width={44} height={22} />
                           <span className="pxm-drop-meta">
-                            <b>#{art.code}</b>
+                            <b>{art.code}</b>
                             <span>{art.title || "ไม่มีชื่อ"}</span>
                           </span>
                         </button>
@@ -840,6 +848,15 @@ export function PixelArtMaker() {
                   </ul>
                 )}
               </div>
+
+              <button
+                type="button"
+                className="pxm-side-btn pxm-btn-gallery"
+                onClick={() => { setGalleryOpen(true); setDropOpen(false); }}
+                title="เปิดแกลเลอรีดูผลงานทั้งหมดพร้อมกัน"
+              >
+                <span>🖼️ ดูคลังผลงานทั้งหมด ({recent.length})</span>
+              </button>
             </div>
           </div>
 
@@ -867,6 +884,54 @@ export function PixelArtMaker() {
                   <PixelIcon name="copy" size={16} /> {copied ? "COPIED!" : "COPY CODE"}
                 </button>
                 <button type="button" className="pxm-side-btn" onClick={() => setSaved(null)}>วาดต่อ</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* ---------- gallery modal ---------- */}
+      {galleryOpen && (
+        <div className="pxm-modal" onClick={() => setGalleryOpen(false)}>
+          <div className="pxm-modal-card pxm-gallery-modal" role="dialog" aria-modal="true" aria-label="คลังผลงานทั้งหมด" onClick={(e) => e.stopPropagation()}>
+            <div className="pxm-modal-head">
+              <span>OLED ARTWORKS GALLERY</span>
+              <button type="button" className="pxm-modal-close" onClick={() => setGalleryOpen(false)} aria-label="ปิด"><PixelIcon name="close" size={14} /></button>
+            </div>
+            <div className="pxm-gallery-body">
+              <div className="pxm-gallery-toolbar">
+                <input
+                  className="pxm-input pxm-gallery-search"
+                  value={gallerySearch}
+                  onChange={(e) => setGallerySearch(e.target.value)}
+                  placeholder="ค้นหาชื่อ หรือรหัส (เช่น 00001, Cat, Spidey)..."
+                  autoFocus
+                />
+                <span className="pxm-gallery-count">{filteredGallery.length} ผลงาน</span>
+              </div>
+              <div className="pxm-gallery-grid">
+                {filteredGallery.length === 0 && (
+                  <div className="pxm-gallery-empty">ไม่พบผลงานที่ตรงกับคำค้นหา</div>
+                )}
+                {filteredGallery.map((art) => (
+                  <button
+                    key={art.code}
+                    type="button"
+                    className={`pxm-gallery-card${loadedCode === art.code ? " on" : ""}`}
+                    onClick={() => {
+                      applyArtwork(art);
+                      setGalleryOpen(false);
+                    }}
+                  >
+                    <div className="pxm-gallery-preview">
+                      {/* eslint-disable-next-line @next/next/no-img-element -- generated data URL */}
+                      <img src={thumbnail(art.bitmap_hex)} alt={art.title || art.code} width={128} height={64} />
+                    </div>
+                    <div className="pxm-gallery-info">
+                      <span className="pxm-gallery-code">{art.code}</span>
+                      <span className="pxm-gallery-title" title={art.title}>{art.title || "ไม่มีชื่อ"}</span>
+                    </div>
+                  </button>
+                ))}
               </div>
             </div>
           </div>
