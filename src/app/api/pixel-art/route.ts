@@ -83,8 +83,8 @@ export async function POST(request: Request) {
 
     const { bitmap_hex, title } = body ?? {};
 
-    if (typeof bitmap_hex !== "string" || !/^[0-9a-fA-F]{2048}$/.test(bitmap_hex)) {
-      return reply({ error: "ข้อมูลบิตแมป 128x64 ต้องเป็น HEX ความยาว 2048 ตัวอักษร" }, 400);
+    if (typeof bitmap_hex !== "string" || !/^[0-9a-fA-F]+$/.test(bitmap_hex) || bitmap_hex.length < 64 || bitmap_hex.length % 2 !== 0) {
+      return reply({ error: "ข้อมูลบิตแมป HEX ไม่ถูกต้อง" }, 400);
     }
 
     const cleanTitle = typeof title === "string" ? title.trim().slice(0, 80) : "";

@@ -5,10 +5,26 @@ import { PixelIcon, type PixelIconName } from "./pixel-icons";
 import { DEFAULT_PIXEL_ARTS } from "@/lib/default-pixel-arts";
 import "./pixel-art-maker.css";
 
-const W = 128;
-const H = 64;
-const N = W * H;
+const DEFAULT_W = 128;
+const DEFAULT_H = 64;
 const ON_COLOR = "#5ef2ff";
+
+export type ScreenPreset = {
+  id: string;
+  name: string;
+  w: number;
+  h: number;
+  desc: string;
+  defaultZoom: number;
+};
+
+export const SCREEN_PRESETS: ScreenPreset[] = [
+  { id: "128x64", name: "128 × 64", w: 128, h: 64, desc: "OLED 0.96″ / 1.3″ (SSD1306/SH1106)", defaultZoom: 7 },
+  { id: "128x32", name: "128 × 32", w: 128, h: 32, desc: "OLED 0.91″ (SSD1306 แนวนอนยาว)", defaultZoom: 8 },
+  { id: "72x40",  name: "72 × 40",  w: 72,  h: 40, desc: "OLED 0.42″ (SSD1306 จอจิ๋ว)", defaultZoom: 10 },
+  { id: "64x48",  name: "64 × 48",  w: 64,  h: 48, desc: "OLED 0.66″ (D1 Mini Shield)", defaultZoom: 9 },
+  { id: "128x128",name: "128 × 128",w: 128, h: 128, desc: "OLED 1.5″ จัตุรัส (SH1107)", defaultZoom: 4 },
+];
 
 // 5x7 column font (bit0 = top row) for ASCII 32..90. Lowercase maps to uppercase.
 const FONT: Record<string, number[]> = {
@@ -69,14 +85,14 @@ const TOOL_GROUPS: { label: string; tools: { id: Tool; icon: PixelIconName; name
 const KEYMAP: Record<string, Tool> = { b: "pencil", e: "eraser", g: "fill", t: "text", l: "line", m: "select", r: "rect", o: "circle" };
 
 // ---------- pixel helpers ----------
-const plot = (b: Uint8Array, x: number, y: number, c: number) => {
-  if (x >= 0 && x < W && y >= 0 && y < H) b[y * W + x] = c;
+const plot = (b: Uint8Array, x: number, y: number, c: number, w: number, h: number) => {
+  if (x >= 0 && x < w && y >= 0 && y < h) b[y * w + x] = c;
 };
 
 // Multi-pixel brush stamp
-function plotBrush(b: Uint8Array, cx: number, cy: number, size: number, c: number) {
+function plotBrush(b: Uint8Array, cx: number, cy: number, size: number, c: number, w: number, h: number) {
   if (size <= 1) {
-    plot(b, cx, cy, c);
+    plot(b, cx, cy, c, w, h);
     return;
   }
   const half = Math.floor(size / 2);
@@ -84,18 +100,18 @@ function plotBrush(b: Uint8Array, cx: number, cy: number, size: number, c: numbe
   const y0 = cy - half;
   for (let dy = 0; dy < size; dy++) {
     for (let dx = 0; dx < size; dx++) {
-      plot(b, x0 + dx, y0 + dy, c);
+      plot(b, x0 + dx, y0 + dy, c, w, h);
     }
   }
 }
 
 // Bresenham line with brush stamping
-function lineBrush(b: Uint8Array, x0: number, y0: number, x1: number, y1: number, size: number, c: number) {
+function lineBrush(b: Uint8Array, x0: number, y0: number, x1: number, y1: number, size: number, c: number, w: number, h: number) {
   const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0);
   const sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
   let err = dx + dy;
   for (;;) {
-    plotBrush(b, x0, y0, size, c);
+    plotBrush(b, x0, y0, size, c, w, h);
     if (x0 === x1 && y0 === y1) break;
     const e2 = 2 * err;
     if (e2 >= dy) { err += dy; x0 += sx; }
@@ -103,52 +119,53 @@ function lineBrush(b: Uint8Array, x0: number, y0: number, x1: number, y1: number
   }
 }
 
-function line(b: Uint8Array, x0: number, y0: number, x1: number, y1: number, c: number) {
-  lineBrush(b, x0, y0, x1, y1, 1, c);
+function line(b: Uint8Array, x0: number, y0: number, x1: number, y1: number, c: number, w: number, h: number) {
+  lineBrush(b, x0, y0, x1, y1, 1, c, w, h);
 }
 
-function rect(b: Uint8Array, a: Pt, z: Pt, fill: boolean, c: number) {
+function rect(b: Uint8Array, a: Pt, z: Pt, fill: boolean, c: number, w: number, h: number) {
   const x0 = Math.min(a.x, z.x), x1 = Math.max(a.x, z.x), y0 = Math.min(a.y, z.y), y1 = Math.max(a.y, z.y);
   for (let y = y0; y <= y1; y++)
     for (let x = x0; x <= x1; x++)
-      if (fill || x === x0 || x === x1 || y === y0 || y === y1) plot(b, x, y, c);
+      if (fill || x === x0 || x === x1 || y === y0 || y === y1) plot(b, x, y, c, w, h);
 }
 
-function ellipse(b: Uint8Array, a: Pt, z: Pt, fill: boolean, c: number) {
+function ellipse(b: Uint8Array, a: Pt, z: Pt, fill: boolean, c: number, w: number, h: number) {
   const x0 = Math.min(a.x, z.x), x1 = Math.max(a.x, z.x), y0 = Math.min(a.y, z.y), y1 = Math.max(a.y, z.y);
   const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, rx = (x1 - x0) / 2 + 0.5, ry = (y1 - y0) / 2 + 0.5;
   const inside = (x: number, y: number) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1;
   for (let y = y0; y <= y1; y++)
     for (let x = x0; x <= x1; x++)
-      if (inside(x, y) && (fill || !inside(x - 1, y) || !inside(x + 1, y) || !inside(x, y - 1) || !inside(x, y + 1))) plot(b, x, y, c);
+      if (inside(x, y) && (fill || !inside(x - 1, y) || !inside(x + 1, y) || !inside(x, y - 1) || !inside(x, y + 1))) plot(b, x, y, c, w, h);
 }
 
-function flood(b: Uint8Array, sx: number, sy: number, c: number) {
-  const target = b[sy * W + sx];
+function flood(b: Uint8Array, sx: number, sy: number, c: number, w: number, h: number) {
+  const n = w * h;
+  const target = b[sy * w + sx];
   if (target === c) return;
-  const stack = [sy * W + sx];
+  const stack = [sy * w + sx];
   while (stack.length) {
     const i = stack.pop()!;
     if (b[i] !== target) continue;
     b[i] = c;
-    const x = i % W;
+    const x = i % w;
     if (x > 0) stack.push(i - 1);
-    if (x < W - 1) stack.push(i + 1);
-    if (i >= W) stack.push(i - W);
-    if (i < N - W) stack.push(i + W);
+    if (x < w - 1) stack.push(i + 1);
+    if (i >= w) stack.push(i - w);
+    if (i < n - w) stack.push(i + w);
   }
 }
 
-function stampText(b: Uint8Array, x: number, y: number, str: string, size: number, c: number) {
+function stampText(b: Uint8Array, x: number, y: number, str: string, size: number, c: number, w: number, h: number) {
   let cx = x;
   for (const ch of str.toUpperCase()) {
     const glyph = FONT[ch] ?? FONT["?"];
     for (let col = 0; col < 5; col++)
       for (let row = 0; row < 7; row++)
         if (glyph[col] & (1 << row))
-          for (let sy = 0; sy < size; sy++) for (let sx = 0; sx < size; sx++) plot(b, cx + col * size + sx, y + row * size + sy, c);
+          for (let sy = 0; sy < size; sy++) for (let sx = 0; sx < size; sx++) plot(b, cx + col * size + sx, y + row * size + sy, c, w, h);
     cx += 6 * size;
-    if (cx >= W) break;
+    if (cx >= w) break;
   }
 }
 
@@ -161,41 +178,61 @@ const normBox = (a: Pt, z: Pt): Box => ({
 });
 const inBox = (p: Pt, s: Box) => p.x >= s.x && p.x < s.x + s.w && p.y >= s.y && p.y < s.y + s.h;
 
-// SSD1306 page layout: 8 pages x 128 columns, bit0 = top pixel of page.
-function toHex(g: Uint8Array) {
+// OLED page layout: ceil(H/8) pages x W columns, bit0 = top pixel of page.
+function toHex(g: Uint8Array, w = DEFAULT_W, h = DEFAULT_H) {
+  const pages = Math.ceil(h / 8);
   let hex = "";
-  for (let page = 0; page < 8; page++)
-    for (let x = 0; x < W; x++) {
+  for (let page = 0; page < pages; page++) {
+    for (let x = 0; x < w; x++) {
       let byte = 0;
-      for (let bit = 0; bit < 8; bit++) if (g[(page * 8 + bit) * W + x]) byte |= 1 << bit;
+      for (let bit = 0; bit < 8; bit++) {
+        const y = page * 8 + bit;
+        if (y < h && g[y * w + x]) byte |= 1 << bit;
+      }
       hex += byte.toString(16).padStart(2, "0");
     }
+  }
   return hex;
 }
-function fromHex(hex: string) {
-  const g = new Uint8Array(N);
-  if (!/^[0-9a-f]{2048}$/i.test(hex)) return g;
+
+function fromHex(hex: string, w = DEFAULT_W, h = DEFAULT_H) {
+  const pages = Math.ceil(h / 8);
+  const totalBytes = pages * w;
+  const g = new Uint8Array(w * h);
+  if (hex.length < totalBytes * 2) return g;
   let i = 0;
-  for (let page = 0; page < 8; page++)
-    for (let x = 0; x < W; x++) {
-      const byte = parseInt(hex.slice(i, i + 2), 16);
+  for (let page = 0; page < pages; page++) {
+    for (let x = 0; x < w; x++) {
+      const byte = parseInt(hex.slice(i, i + 2), 16) || 0;
       i += 2;
-      for (let bit = 0; bit < 8; bit++) g[(page * 8 + bit) * W + x] = (byte >> bit) & 1;
+      for (let bit = 0; bit < 8; bit++) {
+        const y = page * 8 + bit;
+        if (y < h) g[y * w + x] = (byte >> bit) & 1;
+      }
     }
+  }
   return g;
 }
 
 const thumbCache = new Map<string, string>();
-function thumbnail(hex: string) {
-  const cached = thumbCache.get(hex);
+function thumbnail(hex: string, w = DEFAULT_W, h = DEFAULT_H) {
+  if (hex.length === 1024 && w === DEFAULT_W && h === DEFAULT_H) { w = 128; h = 32; }
+  else if (hex.length === 720 && w === DEFAULT_W && h === DEFAULT_H) { w = 72; h = 40; }
+  else if (hex.length === 768 && w === DEFAULT_W && h === DEFAULT_H) { w = 64; h = 48; }
+  else if (hex.length === 4096 && w === DEFAULT_W && h === DEFAULT_H) { w = 128; h = 128; }
+  else if (hex.length === 2048) { w = 128; h = 64; }
+
+  const key = `${w}x${h}_${hex}`;
+  const cached = thumbCache.get(key);
   if (cached) return cached;
   const canvas = document.createElement("canvas");
-  canvas.width = W;
-  canvas.height = H;
+  canvas.width = w;
+  canvas.height = h;
   const ctx = canvas.getContext("2d")!;
-  const img = ctx.createImageData(W, H);
-  const g = fromHex(hex);
-  for (let i = 0; i < N; i++) {
+  const img = ctx.createImageData(w, h);
+  const g = fromHex(hex, w, h);
+  const total = w * h;
+  for (let i = 0; i < total; i++) {
     const o = i * 4;
     img.data[o] = g[i] ? 0x5e : 3;
     img.data[o + 1] = g[i] ? 0xf2 : 6;
@@ -204,7 +241,7 @@ function thumbnail(hex: string) {
   }
   ctx.putImageData(img, 0, 0);
   const url = canvas.toDataURL();
-  thumbCache.set(hex, url);
+  thumbCache.set(key, url);
   return url;
 }
 const pad3 = (n: number) => String(n).padStart(3, "0");
@@ -220,12 +257,15 @@ function saveBlob(blob: Blob, filename: string) {
   URL.revokeObjectURL(url);
 }
 
-function downloadCHeader(pixels: Uint8Array, title: string, code?: string | null) {
-  const safeName = (title || (code ? `eye_${code}` : "eye_bitmap"))
+function downloadCHeader(pixels: Uint8Array, w: number, h: number, title: string, code?: string | null) {
+  const pages = Math.ceil(h / 8);
+  const totalBytes = pages * w;
+  const totalPixels = w * h;
+  const safeName = (title || (code ? `eye_${code}` : `oled_${w}x${h}_bitmap`))
     .toLowerCase()
     .replace(/[^a-z0-9_]/g, "_")
-    .replace(/^_+|_+$/g, "") || "eye_bitmap";
-  const hex = toHex(pixels);
+    .replace(/^_+|_+$/g, "") || `oled_${w}x${h}_bitmap`;
+  const hex = toHex(pixels, w, h);
   const bytes: string[] = [];
   for (let i = 0; i < hex.length; i += 2) {
     bytes.push(`0x${hex.slice(i, i + 2)}`);
@@ -238,28 +278,30 @@ function downloadCHeader(pixels: Uint8Array, title: string, code?: string | null
   const content = `#pragma once
 #include <stdint.h>
 
-// 128x64 SSD1306 OLED monochrome bitmap (Page format: 8 pages x 128 bytes = 1024 bytes)
+// ${w}x${h} OLED monochrome bitmap (Page format: ${pages} pages x ${w} bytes = ${totalBytes} bytes)
 // Generated by ElephantMaker Pixel Art Maker${code ? ` [Code: ${code}]` : ""}
 // Title: ${title || "Untitled"}
-// Lit pixels: ${litCount} / 8192
-static const uint8_t ${safeName}[1024] = {
+// Resolution: ${w} x ${h} pixels
+// Lit pixels: ${litCount} / ${totalPixels}
+static const uint8_t ${safeName}[${totalBytes}] = {
 ${lines.join("\n")}
 };
 `;
   saveBlob(new Blob([content], { type: "text/x-c;charset=utf-8" }), `${safeName}.h`);
 }
 
-function downloadPng(pixels: Uint8Array, title: string, code?: string | null) {
-  const safeName = (title || (code ? `eye_${code}` : "pixel_art"))
+function downloadPng(pixels: Uint8Array, w: number, h: number, title: string, code?: string | null) {
+  const safeName = (title || (code ? `eye_${code}` : `pixel_art_${w}x${h}`))
     .toLowerCase()
     .replace(/[^a-z0-9_]/g, "_")
-    .replace(/^_+|_+$/g, "") || "pixel_art";
+    .replace(/^_+|_+$/g, "") || `pixel_art_${w}x${h}`;
   const canvas = document.createElement("canvas");
-  canvas.width = W;
-  canvas.height = H;
+  canvas.width = w;
+  canvas.height = h;
   const ctx = canvas.getContext("2d")!;
-  const img = ctx.createImageData(W, H);
-  for (let i = 0; i < N; i++) {
+  const img = ctx.createImageData(w, h);
+  const total = w * h;
+  for (let i = 0; i < total; i++) {
     const o = i * 4;
     const on = pixels[i];
     img.data[o] = on ? 0x5e : 0;
@@ -273,15 +315,17 @@ function downloadPng(pixels: Uint8Array, title: string, code?: string | null) {
   });
 }
 
-function downloadBin(pixels: Uint8Array, title: string, code?: string | null) {
-  const safeName = (title || (code ? `eye_${code}` : "eye_bitmap"))
+function downloadBin(pixels: Uint8Array, w: number, h: number, title: string, code?: string | null) {
+  const pages = Math.ceil(h / 8);
+  const totalBytes = pages * w;
+  const safeName = (title || (code ? `eye_${code}` : `oled_${w}x${h}`))
     .toLowerCase()
     .replace(/[^a-z0-9_]/g, "_")
-    .replace(/^_+|_+$/g, "") || "eye_bitmap";
-  const hex = toHex(pixels);
-  const u8 = new Uint8Array(1024);
-  for (let i = 0; i < 1024; i++) {
-    u8[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+    .replace(/^_+|_+$/g, "") || `oled_${w}x${h}`;
+  const hex = toHex(pixels, w, h);
+  const u8 = new Uint8Array(totalBytes);
+  for (let i = 0; i < totalBytes; i++) {
+    u8[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16) || 0;
   }
   saveBlob(new Blob([u8], { type: "application/octet-stream" }), `${safeName}.bin`);
 }
@@ -292,8 +336,17 @@ export function PixelArtMaker() {
   const miniRef = useRef<HTMLCanvasElement>(null);
   const dragRef = useRef<Drag | null>(null);
   const dropRef = useRef<HTMLDivElement>(null);
+  const screenMenuRef = useRef<HTMLDivElement>(null);
 
-  const [pixels, setPixels] = useState<Uint8Array>(() => new Uint8Array(N));
+  // Screen resolution state
+  const [screenW, setScreenW] = useState(DEFAULT_W);
+  const [screenH, setScreenH] = useState(DEFAULT_H);
+  const [screenMenuOpen, setScreenMenuOpen] = useState(false);
+  const [customOpen, setCustomOpen] = useState(false);
+  const [customW, setCustomW] = useState(128);
+  const [customH, setCustomH] = useState(64);
+
+  const [pixels, setPixels] = useState<Uint8Array>(() => new Uint8Array(DEFAULT_W * DEFAULT_H));
   const [preview, setPreview] = useState<Uint8Array | null>(null);
   const [past, setPast] = useState<Uint8Array[]>([]);
   const [future, setFuture] = useState<Uint8Array[]>([]);
@@ -357,26 +410,70 @@ export function PixelArtMaker() {
     const next = new Uint8Array(pixels);
     if (selection) {
       for (let y = selection.y; y < selection.y + selection.h; y++)
-        for (let x = selection.x; x < selection.x + selection.w; x++) if (x < W && y < H) next[y * W + x] ^= 1;
-    } else for (let i = 0; i < N; i++) next[i] ^= 1;
+        for (let x = selection.x; x < selection.x + selection.w; x++) if (x < screenW && y < screenH) next[y * screenW + x] ^= 1;
+    } else for (let i = 0; i < screenW * screenH; i++) next[i] ^= 1;
     commit(next);
-  }, [pixels, selection, commit]);
+  }, [pixels, selection, screenW, screenH, commit]);
 
   const clear = useCallback(() => {
     const next = new Uint8Array(pixels);
     if (selection) {
       for (let y = selection.y; y < selection.y + selection.h; y++)
-        for (let x = selection.x; x < selection.x + selection.w; x++) if (x < W && y < H) next[y * W + x] = 0;
+        for (let x = selection.x; x < selection.x + selection.w; x++) if (x < screenW && y < screenH) next[y * screenW + x] = 0;
     } else next.fill(0);
     commit(next);
-  }, [pixels, selection, commit]);
+  }, [pixels, selection, screenW, screenH, commit]);
+
+  const applyResolution = useCallback((newW: number, newH: number) => {
+    setScreenW(newW);
+    setScreenH(newH);
+    setPixels(new Uint8Array(newW * newH));
+    setPreview(null);
+    setPast([]);
+    setFuture([]);
+    setSelection(null);
+
+    // Auto set appropriate zoom level for viewport
+    let bestZoom = 7;
+    if (newH <= 32) bestZoom = 9;
+    else if (newH <= 40) bestZoom = 9;
+    else if (newH <= 48) bestZoom = 8;
+    else if (newH <= 64) bestZoom = 7;
+    else if (newH <= 96) bestZoom = 5;
+    else bestZoom = 4;
+    setZoom(bestZoom);
+  }, []);
+
+  const changeResolution = useCallback((newW: number, newH: number) => {
+    if (newW === screenW && newH === screenH) return;
+    if (litCount > 0) {
+      const ok = window.confirm(`การเปลี่ยนขนาดหน้าจอเป็น ${newW} × ${newH} จะล้างภาพวาดปัจจุบัน ยืนยันหรือไม่?`);
+      if (!ok) return;
+    }
+    applyResolution(newW, newH);
+  }, [screenW, screenH, litCount, applyResolution]);
 
   const applyArtwork = useCallback((art: Artwork) => {
-    commit(fromHex(art.bitmap_hex));
+    let w = DEFAULT_W;
+    let h = DEFAULT_H;
+    const len = art.bitmap_hex.length;
+    if (len === 1024) { w = 128; h = 32; }
+    else if (len === 720) { w = 72; h = 40; }
+    else if (len === 768) { w = 64; h = 48; }
+    else if (len === 4096) { w = 128; h = 128; }
+    else if (len === 2048) { w = 128; h = 64; }
+
+    setScreenW(w);
+    setScreenH(h);
+    setPixels(fromHex(art.bitmap_hex, w, h));
+    setPast([]);
+    setFuture([]);
+    setSelection(null);
+    setPreview(null);
     setLoadedCode(art.code);
     setTitle(art.title ? `${art.title} (fork)` : "");
-    setMessage({ tone: "info", text: `เปิดผลงาน ${art.code} สำเร็จ` });
-  }, [commit]);
+    setMessage({ tone: "info", text: `เปิดผลงาน ${art.code} (${w}×${h}) สำเร็จ` });
+  }, []);
 
   const loadByCode = useCallback(async (code: string) => {
     const clean = code.trim();
@@ -407,7 +504,7 @@ export function PixelArtMaker() {
     setSaving(true);
     setMessage(null);
     try {
-      const hex = toHex(pixels);
+      const hex = toHex(pixels, screenW, screenH);
       const res = await fetch("/api/pixel-art", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -447,10 +544,11 @@ export function PixelArtMaker() {
     return () => canvas.removeEventListener("wheel", onWheel);
   }, [tool]);
 
-  // Click outside to close dropdown
+  // Click outside to close dropdowns
   useEffect(() => {
     const handler = (e: MouseEvent) => {
       if (dropRef.current && !dropRef.current.contains(e.target as Node)) setDropOpen(false);
+      if (screenMenuRef.current && !screenMenuRef.current.contains(e.target as Node)) setScreenMenuOpen(false);
     };
     document.addEventListener("pointerdown", handler);
     return () => document.removeEventListener("pointerdown", handler);
@@ -526,7 +624,7 @@ export function PixelArtMaker() {
     const rectCanvas = e.currentTarget.getBoundingClientRect();
     const x = Math.floor((e.clientX - rectCanvas.left) / zoom);
     const y = Math.floor((e.clientY - rectCanvas.top) / zoom);
-    return { x: Math.max(0, Math.min(W - 1, x)), y: Math.max(0, Math.min(H - 1, y)) };
+    return { x: Math.max(0, Math.min(screenW - 1, x)), y: Math.max(0, Math.min(screenH - 1, y)) };
   };
 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -538,20 +636,20 @@ export function PixelArtMaker() {
 
     if (tool === "text") {
       const next = new Uint8Array(pixels);
-      stampText(next, p.x, p.y, text, textSize, color);
+      stampText(next, p.x, p.y, text, textSize, color, screenW, screenH);
       commit(next);
       return;
     }
     if (tool === "fill") {
       const next = new Uint8Array(pixels);
-      flood(next, p.x, p.y, color);
+      flood(next, p.x, p.y, color, screenW, screenH);
       commit(next);
       return;
     }
     if (tool === "pencil" || tool === "eraser") {
       const drawColor = tool === "eraser" ? 0 : color;
       const buf = new Uint8Array(pixels);
-      plotBrush(buf, p.x, p.y, brushSize, drawColor);
+      plotBrush(buf, p.x, p.y, brushSize, drawColor, screenW, screenH);
       dragRef.current = { kind: "draw", last: p, color: drawColor, buf, brush: brushSize };
       setPreview(buf);
       return;
@@ -563,8 +661,8 @@ export function PixelArtMaker() {
         for (let y = 0; y < selection.h; y++)
           for (let x = 0; x < selection.w; x++) {
             const bx = selection.x + x, by = selection.y + y;
-            lifted[y * selection.w + x] = base[by * W + bx];
-            base[by * W + bx] = 0;
+            lifted[y * selection.w + x] = base[by * screenW + bx];
+            base[by * screenW + bx] = 0;
           }
         dragRef.current = { kind: "move", start: p, origin: selection, base, lifted, buf: new Uint8Array(pixels) };
       } else {
@@ -584,7 +682,7 @@ export function PixelArtMaker() {
     if (!d) return;
 
     if (d.kind === "draw") {
-      lineBrush(d.buf, d.last.x, d.last.y, p.x, p.y, d.brush, d.color);
+      lineBrush(d.buf, d.last.x, d.last.y, p.x, p.y, d.brush, d.color, screenW, screenH);
       d.last = p;
       setPreview(new Uint8Array(d.buf));
     } else if (d.kind === "select") {
@@ -596,7 +694,7 @@ export function PixelArtMaker() {
       for (let y = 0; y < d.origin.h; y++)
         for (let x = 0; x < d.origin.w; x++) {
           const bit = d.lifted[y * d.origin.w + x];
-          if (bit) plot(buf, nextBox.x + x, nextBox.y + y, 1);
+          if (bit) plot(buf, nextBox.x + x, nextBox.y + y, 1, screenW, screenH);
         }
       d.buf = buf;
       setSelection(nextBox);
@@ -604,11 +702,11 @@ export function PixelArtMaker() {
     } else if (d.kind === "shape") {
       const buf = new Uint8Array(pixels);
       const end = e.shiftKey && (tool.startsWith("rect") || tool.startsWith("circle")) ? constrain(d.start, p) : p;
-      if (tool === "line") line(buf, d.start.x, d.start.y, end.x, end.y, d.color);
-      else if (tool === "rect") rect(buf, d.start, end, false, d.color);
-      else if (tool === "rectFill") rect(buf, d.start, end, true, d.color);
-      else if (tool === "circle") ellipse(buf, d.start, end, false, d.color);
-      else if (tool === "circleFill") ellipse(buf, d.start, end, true, d.color);
+      if (tool === "line") line(buf, d.start.x, d.start.y, end.x, end.y, d.color, screenW, screenH);
+      else if (tool === "rect") rect(buf, d.start, end, false, d.color, screenW, screenH);
+      else if (tool === "rectFill") rect(buf, d.start, end, true, d.color, screenW, screenH);
+      else if (tool === "circle") ellipse(buf, d.start, end, false, d.color, screenW, screenH);
+      else if (tool === "circleFill") ellipse(buf, d.start, end, true, d.color, screenW, screenH);
       d.buf = buf;
       setPreview(buf);
     }
@@ -633,17 +731,17 @@ export function PixelArtMaker() {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     if (gap) {
       ctx.fillStyle = "#09121a";
-      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (!view[y * W + x]) ctx.fillRect(x * zoom, y * zoom, s, s);
+      for (let y = 0; y < screenH; y++) for (let x = 0; x < screenW; x++) if (!view[y * screenW + x]) ctx.fillRect(x * zoom, y * zoom, s, s);
     }
     ctx.fillStyle = ON_COLOR;
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (view[y * W + x]) ctx.fillRect(x * zoom, y * zoom, s, s);
+    for (let y = 0; y < screenH; y++) for (let x = 0; x < screenW; x++) if (view[y * screenW + x]) ctx.fillRect(x * zoom, y * zoom, s, s);
 
     if (hover && !dragRef.current) {
       if (tool === "text") {
-        const ghost = new Uint8Array(N);
-        stampText(ghost, hover.x, hover.y, text, textSize, 1);
+        const ghost = new Uint8Array(screenW * screenH);
+        stampText(ghost, hover.x, hover.y, text, textSize, 1, screenW, screenH);
         ctx.fillStyle = "rgba(255, 204, 51, 0.75)";
-        for (let i = 0; i < N; i++) if (ghost[i]) ctx.fillRect((i % W) * zoom, Math.floor(i / W) * zoom, s, s);
+        for (let i = 0; i < screenW * screenH; i++) if (ghost[i]) ctx.fillRect((i % screenW) * zoom, Math.floor(i / screenW) * zoom, s, s);
       } else if (tool === "pencil" || tool === "eraser") {
         // Show square matching brushSize
         const half = Math.floor(brushSize / 2);
@@ -660,14 +758,15 @@ export function PixelArtMaker() {
         ctx.strokeRect(hover.x * zoom + 0.5, hover.y * zoom + 0.5, zoom - 1, zoom - 1);
       }
     }
-  }, [view, hover, zoom, dots, tool, text, textSize, brushSize]);
+  }, [view, hover, zoom, dots, tool, text, textSize, brushSize, screenW, screenH]);
 
   // Mini preview render
   useEffect(() => {
     const ctx = miniRef.current?.getContext("2d");
     if (!ctx) return;
-    const img = ctx.createImageData(W, H);
-    for (let i = 0; i < N; i++) {
+    const img = ctx.createImageData(screenW, screenH);
+    const total = screenW * screenH;
+    for (let i = 0; i < total; i++) {
       const o = i * 4, on = view[i];
       img.data[o] = on ? 0x5e : 3;
       img.data[o + 1] = on ? 0xf2 : 6;
@@ -675,7 +774,7 @@ export function PixelArtMaker() {
       img.data[o + 3] = 255;
     }
     ctx.putImageData(img, 0, 0);
-  }, [view]);
+  }, [view, screenW, screenH]);
 
   const copyCode = async () => {
     if (!saved) return;
@@ -684,6 +783,24 @@ export function PixelArtMaker() {
 
   const loaded = recent.find((r) => r.code === loadedCode);
 
+  const zoomOptions = useMemo(() => {
+    if (screenH <= 32) return [6, 8, 9, 10, 12];
+    if (screenH <= 40) return [6, 8, 9, 10, 11];
+    if (screenH <= 48) return [5, 6, 7, 8, 10];
+    if (screenH <= 64) return [4, 5, 6, 7, 8];
+    if (screenH <= 96) return [3, 4, 5, 6, 7];
+    return [2, 3, 4, 5, 6];
+  }, [screenH]);
+
+  const selectPreset = (p: ScreenPreset) => {
+    setScreenMenuOpen(false);
+    changeResolution(p.w, p.h);
+  };
+
+  const pagesCount = Math.ceil(screenH / 8);
+  const totalBytes = pagesCount * screenW;
+  const totalPixels = screenW * screenH;
+
   return (
     <div className="pxm">
       {/* ---------- compact header ---------- */}
@@ -691,7 +808,7 @@ export function PixelArtMaker() {
         <div className="pxm-head-left">
           <span className="pxm-logo"><PixelIcon name="heart" size={18} /></span>
           <h1 className="pxm-title-text">PIXEL ART MAKER</h1>
-          <span className="pxm-chip">128×64 OLED</span>
+          <span className="pxm-chip">{screenW}×{screenH} OLED</span>
         </div>
         <p className="pxm-tagline">วาดหน้าจอหุ่นยนต์ · บันทึกรับรหัส 5 หลักไปสั่งทำหรือแฟลชได้ทันที (ไม่ต้องล็อกอิน)</p>
       </header>
@@ -737,7 +854,57 @@ export function PixelArtMaker() {
         <section className="pxm-stage">
           <div className="pxm-stage-bar">
             <div className="pxm-stage-left">
-              <span className="pxm-tag-model">SSD1306 (128 × 64)</span>
+              {/* Interactive Screen Resolution Picker */}
+              <div className="pxm-screen-picker" ref={screenMenuRef}>
+                <button
+                  type="button"
+                  className="pxm-screen-btn"
+                  onClick={() => setScreenMenuOpen((v) => !v)}
+                  title="เปลี่ยนขนาดหน้าจอ OLED หรือกำหนดเอง"
+                  aria-expanded={screenMenuOpen}
+                >
+                  <span className="pxm-screen-btn-tag">จอ</span>
+                  <span className="pxm-screen-btn-val">{screenW} × {screenH}</span>
+                  <PixelIcon name="chevron" size={11} />
+                </button>
+                {screenMenuOpen && (
+                  <div className="pxm-screen-menu" role="menu">
+                    <div className="pxm-screen-menu-header">ขนาดจอ OLED</div>
+                    {SCREEN_PRESETS.map((p) => {
+                      const active = screenW === p.w && screenH === p.h;
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          className={`pxm-screen-item${active ? " active" : ""}`}
+                          onClick={() => selectPreset(p)}
+                        >
+                          <div className="pxm-screen-item-top">
+                            <span className="pxm-screen-item-name">{p.name}</span>
+                            {active && <span className="pxm-screen-item-badge">ใช้งาน</span>}
+                          </div>
+                          <span className="pxm-screen-item-desc">{p.desc}</span>
+                        </button>
+                      );
+                    })}
+                    <div className="pxm-screen-menu-divider" />
+                    <button
+                      type="button"
+                      className="pxm-screen-item pxm-screen-item-custom"
+                      onClick={() => {
+                        setScreenMenuOpen(false);
+                        setCustomW(screenW);
+                        setCustomH(screenH);
+                        setCustomOpen(true);
+                      }}
+                    >
+                      <span className="pxm-screen-item-name">⚙️ กำหนดขนาดเอง (Custom)...</span>
+                      <span className="pxm-screen-item-desc">ระบุพิกเซล กว้าง × สูง ตามต้องการ</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+
               {/* Brush size indicator for pencil & eraser */}
               {(tool === "pencil" || tool === "eraser") && (
                 <div className="pxm-brush-control" title="หมุนลูกกลิ้งเมาส์ หรือกด [ ] เพื่อปรับขนาด">
@@ -785,7 +952,7 @@ export function PixelArtMaker() {
 
               <div className="pxm-zoom-group" role="group" aria-label="ระดับซูม">
                 <span className="pxm-zoom-label">ซูม</span>
-                {[4, 5, 6, 7, 8].map((z) => (
+                {zoomOptions.map((z) => (
                   <button
                     key={z}
                     type="button"
@@ -801,11 +968,11 @@ export function PixelArtMaker() {
 
           {/* OLED screen canvas bezel */}
           <div className="pxm-bezel">
-            <div className="pxm-screen" style={{ width: W * zoom, height: H * zoom }}>
+            <div className="pxm-screen" style={{ width: screenW * zoom, height: screenH * zoom }}>
               <canvas
                 ref={canvasRef}
-                width={W * zoom}
-                height={H * zoom}
+                width={screenW * zoom}
+                height={screenH * zoom}
                 className={`pxm-canvas tool-${tool}`}
                 onPointerDown={onPointerDown}
                 onPointerMove={onPointerMove}
@@ -828,8 +995,8 @@ export function PixelArtMaker() {
             <span>X {hover ? pad3(hover.x) : "---"}</span>
             <span>Y {hover ? pad3(hover.y) : "---"}</span>
             <span className="grow" />
-            <span>ON {String(litCount).padStart(4, "0")} / 8192 ({((litCount / N) * 100).toFixed(1)}%)</span>
-            <span>1024 B (SSD1306)</span>
+            <span>ON {String(litCount).padStart(4, "0")} / {totalPixels} ({totalPixels ? ((litCount / totalPixels) * 100).toFixed(1) : 0}%)</span>
+            <span>{totalBytes} B ({pagesCount} Pages)</span>
           </div>
         </section>
 
@@ -840,9 +1007,20 @@ export function PixelArtMaker() {
             <div className="pxm-card-title">HARDWARE PREVIEW</div>
             <div className="pxm-card-body">
               <div className="pxm-mini-screen">
-                <canvas ref={miniRef} width={W} height={H} />
+                <canvas
+                  ref={miniRef}
+                  width={screenW}
+                  height={screenH}
+                  style={{
+                    aspectRatio: `${screenW} / ${screenH}`,
+                    maxHeight: 70,
+                    width: "auto",
+                    maxWidth: "100%",
+                    margin: "0 auto",
+                  }}
+                />
               </div>
-              <p className="pxm-card-note">หน้าตาบนจอจริง 0.96″</p>
+              <p className="pxm-card-note">หน้าตาบนจอจริง</p>
             </div>
           </div>
 
@@ -874,8 +1052,8 @@ export function PixelArtMaker() {
                   <button
                     type="button"
                     className="pxm-side-btn pxm-btn-dl"
-                    onClick={() => downloadCHeader(pixels, title, loadedCode)}
-                    title="ดาวน์โหลด C Header (.h) สำหรับเฟิร์มแวร์ CH32V003 / Arduino"
+                    onClick={() => downloadCHeader(pixels, screenW, screenH, title, loadedCode)}
+                    title={`ดาวน์โหลด C Header (.h) สำหรับ ${screenW}x${screenH}`}
                   >
                     <PixelIcon name="download" size={12} />
                     <span>.H (C)</span>
@@ -883,8 +1061,8 @@ export function PixelArtMaker() {
                   <button
                     type="button"
                     className="pxm-side-btn pxm-btn-dl"
-                    onClick={() => downloadPng(pixels, title, loadedCode)}
-                    title="ดาวน์โหลดภาพ PNG (128x64)"
+                    onClick={() => downloadPng(pixels, screenW, screenH, title, loadedCode)}
+                    title={`ดาวน์โหลดภาพ PNG (${screenW}x${screenH})`}
                   >
                     <PixelIcon name="download" size={12} />
                     <span>.PNG</span>
@@ -892,8 +1070,8 @@ export function PixelArtMaker() {
                   <button
                     type="button"
                     className="pxm-side-btn pxm-btn-dl"
-                    onClick={() => downloadBin(pixels, title, loadedCode)}
-                    title="ดาวน์โหลดไฟล์ไบนารีดิบ 1024 Bytes (.bin)"
+                    onClick={() => downloadBin(pixels, screenW, screenH, title, loadedCode)}
+                    title={`ดาวน์โหลดไฟล์ไบนารีดิบ ${totalBytes} Bytes (.bin)`}
                   >
                     <PixelIcon name="download" size={12} />
                     <span>.BIN</span>
@@ -974,6 +1152,105 @@ export function PixelArtMaker() {
         </aside>
       </div>
 
+      {/* ---------- custom size modal ---------- */}
+      {customOpen && (
+        <div className="pxm-modal" onClick={() => setCustomOpen(false)}>
+          <div className="pxm-modal-card pxm-custom-modal" role="dialog" aria-modal="true" aria-label="กำหนดขนาดหน้าจอเอง" onClick={(e) => e.stopPropagation()}>
+            <div className="pxm-modal-head">
+              <span>⚙️ กำหนดขนาดพิกเซลหน้าจอ (CUSTOM SIZE)</span>
+              <button type="button" className="pxm-modal-close" onClick={() => setCustomOpen(false)} aria-label="ปิด"><PixelIcon name="close" size={14} /></button>
+            </div>
+            <div className="pxm-custom-body">
+              <p className="pxm-custom-desc">
+                ระบุจำนวนพิกเซลแนวนอน (กว้าง) และแนวตั้ง (สูง)
+                <br />
+                <span className="pxm-custom-subdesc">* จอ OLED ตระกูล SSD1306/SH1106 จัดแรมแบบ Page ละ 8 พิกเซล แนะนำให้ความสูงเป็นผลคูณของ 8</span>
+              </p>
+
+              <div className="pxm-custom-inputs">
+                <label className="pxm-custom-field">
+                  <span className="pxm-custom-label">ความกว้าง (Width):</span>
+                  <div className="pxm-custom-field-row">
+                    <input
+                      type="number"
+                      className="pxm-input pxm-num-input"
+                      min={16}
+                      max={256}
+                      step={8}
+                      value={customW}
+                      onChange={(e) => setCustomW(Math.max(8, Math.min(256, parseInt(e.target.value) || 8)))}
+                    />
+                    <span className="pxm-unit">PX</span>
+                  </div>
+                </label>
+
+                <span className="pxm-custom-x">×</span>
+
+                <label className="pxm-custom-field">
+                  <span className="pxm-custom-label">ความสูง (Height):</span>
+                  <div className="pxm-custom-field-row">
+                    <input
+                      type="number"
+                      className="pxm-input pxm-num-input"
+                      min={8}
+                      max={256}
+                      step={8}
+                      value={customH}
+                      onChange={(e) => setCustomH(Math.max(8, Math.min(256, parseInt(e.target.value) || 8)))}
+                    />
+                    <span className="pxm-unit">PX</span>
+                  </div>
+                </label>
+              </div>
+
+              <div className="pxm-custom-quick">
+                <span className="pxm-custom-quick-label">ขนาดยอดนิยม:</span>
+                <div className="pxm-custom-quick-btns">
+                  {[
+                    { w: 128, h: 64, label: "128×64 (0.96″/1.3″)" },
+                    { w: 128, h: 32, label: "128×32 (0.91″)" },
+                    { w: 72,  h: 40, label: "72×40 (0.42″)" },
+                    { w: 64,  h: 48, label: "64×48 (0.66″)" },
+                    { w: 96,  h: 64, label: "96×64" },
+                    { w: 84,  h: 48, label: "84×48 (Nokia)" },
+                    { w: 128, h: 128, label: "128×128 (1.5″)" },
+                  ].map((q) => (
+                    <button
+                      key={`${q.w}x${q.h}`}
+                      type="button"
+                      className={`pxm-quick-btn${customW === q.w && customH === q.h ? " on" : ""}`}
+                      onClick={() => { setCustomW(q.w); setCustomH(q.h); }}
+                    >
+                      {q.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="pxm-custom-actions">
+                <button
+                  type="button"
+                  className="pxm-side-btn pxm-save-btn"
+                  onClick={() => {
+                    changeResolution(customW, customH);
+                    setCustomOpen(false);
+                  }}
+                >
+                  ใช้ขนาดนี้ ({customW} × {customH})
+                </button>
+                <button
+                  type="button"
+                  className="pxm-side-btn"
+                  onClick={() => setCustomOpen(false)}
+                >
+                  ยกเลิก
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* ---------- save success modal ---------- */}
       {saved && (
         <div className="pxm-modal" onClick={() => setSaved(null)}>
@@ -984,8 +1261,8 @@ export function PixelArtMaker() {
             </div>
             <div className="pxm-modal-body">
               {/* eslint-disable-next-line @next/next/no-img-element -- generated data URL */}
-              <img className="pxm-modal-art" src={thumbnail(saved.hex)} alt="ผลงานที่บันทึก" width={192} height={96} />
-              <p style={{ margin: 0, fontSize: 13, color: "var(--dim)" }}>รหัสผลงานสำหรับสั่งทำหรือแฟลชลงชิป</p>
+              <img className="pxm-modal-art" src={thumbnail(saved.hex, screenW, screenH)} alt="ผลงานที่บันทึก" width={192} height={Math.round(192 * (screenH / screenW))} />
+              <p style={{ margin: 0, fontSize: 13, color: "var(--dim)" }}>รหัสผลงานสำหรับสั่งทำหรือแฟลชลงชิป ({screenW}×{screenH})</p>
               <div className="pxm-digits" aria-label={`รหัส ${saved.code}`}>
                 {saved.code.split("").map((d, i) => <span key={i} style={{ animationDelay: `${i * 70}ms` }}>{d}</span>)}
               </div>
@@ -996,7 +1273,7 @@ export function PixelArtMaker() {
                 <button
                   type="button"
                   className="pxm-side-btn"
-                  onClick={() => downloadCHeader(pixels, title, saved.code)}
+                  onClick={() => downloadCHeader(pixels, screenW, screenH, title, saved.code)}
                   title="ดาวน์โหลดไฟล์ C Header (.h)"
                 >
                   <PixelIcon name="download" size={14} /> DOWNLOAD .H
@@ -1004,7 +1281,7 @@ export function PixelArtMaker() {
                 <button
                   type="button"
                   className="pxm-side-btn"
-                  onClick={() => downloadPng(pixels, title, saved.code)}
+                  onClick={() => downloadPng(pixels, screenW, screenH, title, saved.code)}
                   title="ดาวน์โหลดภาพ PNG"
                 >
                   <PixelIcon name="download" size={14} /> .PNG

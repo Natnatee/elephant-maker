@@ -976,3 +976,233 @@ body:has(.pxm) {
   color: var(--dim);
   font-size: 13px;
 }
+
+/* ---------- Screen Resolution Picker ---------- */
+.pxm-screen-picker {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.pxm-screen-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  background: var(--ink);
+  color: var(--on);
+  font-family: var(--px-font);
+  font-size: 11px;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px var(--line);
+  transition: background 0.1s ease, color 0.1s ease, box-shadow 0.1s ease;
+}
+.pxm-screen-btn:hover {
+  background: var(--panel-2);
+  box-shadow: inset 0 0 0 1px var(--on);
+}
+.pxm-screen-btn-tag {
+  font-size: 9px;
+  padding: 1px 4px;
+  background: rgba(94, 242, 255, 0.15);
+  color: var(--on);
+  letter-spacing: 0.05em;
+}
+.pxm-screen-btn-val {
+  letter-spacing: 0.04em;
+  font-weight: 700;
+}
+.pxm-screen-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 60;
+  width: 270px;
+  background: #080c14;
+  box-shadow: inset 0 0 0 1px var(--hot), 0 8px 24px rgba(0, 0, 0, 0.85);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.pxm-screen-menu-header {
+  padding: 4px 6px;
+  font-family: var(--px-font);
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  color: var(--dim);
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 2px;
+}
+.pxm-screen-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 6px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--txt);
+  text-align: left;
+  cursor: pointer;
+  font-family: var(--font-ui);
+  transition: background 0.1s ease;
+}
+.pxm-screen-item:hover {
+  background: var(--panel-2);
+}
+.pxm-screen-item.active {
+  background: rgba(94, 242, 255, 0.12);
+  box-shadow: inset 0 0 0 1px var(--on);
+}
+.pxm-screen-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+.pxm-screen-item-name {
+  font-family: var(--px-font);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--on);
+}
+.pxm-screen-item-badge {
+  font-size: 9px;
+  padding: 0 4px;
+  background: var(--on);
+  color: var(--ink);
+  font-family: var(--px-font);
+}
+.pxm-screen-item-desc {
+  font-size: 10.5px;
+  color: var(--dim);
+}
+.pxm-screen-menu-divider {
+  height: 1px;
+  background: var(--line);
+  margin: 3px 0;
+}
+.pxm-screen-item-custom {
+  background: rgba(255, 204, 51, 0.08);
+}
+.pxm-screen-item-custom:hover {
+  background: rgba(255, 204, 51, 0.2);
+}
+.pxm-screen-item-custom .pxm-screen-item-name {
+  color: var(--hot);
+}
+
+/* Custom Size Modal */
+.pxm-custom-modal {
+  max-width: 440px;
+  width: 95vw;
+}
+.pxm-custom-body {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.pxm-custom-desc {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--txt);
+  line-height: 1.4;
+}
+.pxm-custom-subdesc {
+  font-size: 11px;
+  color: var(--dim);
+  display: inline-block;
+  margin-top: 4px;
+}
+.pxm-custom-inputs {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: #05070c;
+  padding: 12px;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.pxm-custom-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--dim);
+}
+.pxm-custom-label {
+  font-family: var(--px-font);
+  font-size: 10px;
+  color: var(--hot);
+}
+.pxm-custom-field-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.pxm-num-input {
+  width: 80px;
+  text-align: center;
+  font-family: var(--px-font);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--on);
+}
+.pxm-unit {
+  font-family: var(--px-font);
+  font-size: 10px;
+  color: var(--dim);
+}
+.pxm-custom-x {
+  font-family: var(--px-font);
+  font-size: 16px;
+  color: var(--dim);
+  margin-top: 14px;
+}
+.pxm-custom-quick {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pxm-custom-quick-label {
+  font-family: var(--px-font);
+  font-size: 10px;
+  color: var(--dim);
+}
+.pxm-custom-quick-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pxm-quick-btn {
+  padding: 4px 8px;
+  border: 0;
+  background: var(--panel-2);
+  color: var(--txt);
+  font-size: 10.5px;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px var(--line);
+  transition: background 0.1s ease;
+}
+.pxm-quick-btn:hover {
+  background: var(--panel-3);
+  color: var(--hot);
+  box-shadow: inset 0 0 0 1px var(--hot);
+}
+.pxm-quick-btn.on {
+  background: var(--hot);
+  color: var(--ink);
+  font-weight: 700;
+}
+.pxm-custom-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+.pxm-custom-actions .pxm-side-btn {
+  flex: 1;
+  height: 34px;
+}
