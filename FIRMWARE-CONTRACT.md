@@ -1,6 +1,6 @@
 # Firmware backend / UI integration contract
 
-## Current contract — DevKit / S3 update (2026-11-04)
+## Current contract — DevKit / S3  update (2026-11-04)
 
 This section supersedes the older 4MB-only descriptions below. Historical rollout notes are not evidence of deployment of this update.
 
