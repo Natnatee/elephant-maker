@@ -138,7 +138,7 @@ test("thumbnail upload capability is owner-scoped and only accepts the asset's o
   const path = `${ownerId}/${projectId}/${assetId}.png`;
   const prepared = await server.prepareAssetThumbnail(projectId, { id: assetId, path });
   assert.deepEqual(prepared, { path: `${path}.thumb.webp`, token: "test-upload-token" });
-  assert.deepEqual(state.calls.find(call => call[0] === "prepare"), ["prepare", prepared.path, { upsert: true }]);
+  assert.deepEqual(state.calls.find(call => call[0] === "prepare"), ["prepare", prepared.path, { upsert: false }]);
   await assert.rejects(server.prepareAssetThumbnail(projectId, { id: assetId, path: `${uuid(99)}/${projectId}/${assetId}.png` }), /ข้อมูลภาพย่อไม่ถูกต้อง|ไม่พบผลงาน/);
   db.auth.getUser = async () => ({ data: { user: null }, error: null });
   await assert.rejects(server.prepareAssetThumbnail(projectId, { id: assetId, path }), /กรุณาเข้าสู่ระบบ/);

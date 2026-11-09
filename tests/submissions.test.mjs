@@ -354,7 +354,7 @@ test("real Storage SDK multipart uses canonical MIME and unchanged bytes regardl
         assert.equal(part.type, thumbnail ? "image/webp" : mime, `${name}: browser MIME ${type}`);
         if (!thumbnail) assert.deepEqual(new Uint8Array(await part.arrayBuffer()), bytes);
         assert.equal(options.body.get("cacheControl"), thumbnail ? "31536000" : "300");
-        assert.equal(new Headers(options.headers).get("x-upsert"), thumbnail ? "true" : "false");
+        assert.equal(new Headers(options.headers).get("x-upsert"), "false");
         return Response.json({ Key: `project-assets/${prepared.path}` });
       } },
     });

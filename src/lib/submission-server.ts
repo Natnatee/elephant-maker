@@ -153,7 +153,10 @@ export async function prepareAssetThumbnail(projectId: string, input: Record<str
   await ensureOwnedProject(supabase, user.id, projectId);
   if (!input.path.startsWith(`${user.id}/${projectId}/`)) throw new SubmissionError("ไม่พบผลงาน", 404);
   const path = `${input.path}.thumb.webp`;
-  const { data, error } = await supabase.storage.from(ASSET_BUCKET).createSignedUploadUrl(path, { upsert: true });
+  if (typeof supabase.storage.from(ASSET_BUCKET).remove === "function") {
+    await supabase.storage.from(ASSET_BUCKET).remove([path]);
+  }
+  const { data, error } = await supabase.storage.from(ASSET_BUCKET).createSignedUploadUrl(path, { upsert: false });
   if (error || !data) throw new SubmissionError("เตรียมอัปโหลดภาพย่อไม่สำเร็จ", 503);
   return { path, token: data.token };
 }

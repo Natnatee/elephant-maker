@@ -76,7 +76,7 @@ export async function uploadSubmissionAsset(projectId: string, file: File, kind:
   if (kind === "image" && !attempt.thumbnailTransferred) {
     const thumbnail = await createCoverThumbnail(file);
     const signed = await post<{ path: string; token: string }>(`/api/projects/${projectId}/assets`, { action: "prepare-thumbnail", id: prepared.id, path: prepared.path });
-    const { error: thumbnailError } = await createClient().storage.from("project-assets").uploadToSignedUrl(signed.path, signed.token, thumbnail, { contentType: "image/webp", cacheControl: "31536000", upsert: true });
+    const { error: thumbnailError } = await createClient().storage.from("project-assets").uploadToSignedUrl(signed.path, signed.token, thumbnail, { contentType: "image/webp", cacheControl: "31536000", upsert: false });
     if (thumbnailError) throw new Error("อัปโหลดภาพย่อไม่สำเร็จ กรุณาลอง Deploy อีกครั้ง");
     attempt.thumbnailTransferred = true;
   }
