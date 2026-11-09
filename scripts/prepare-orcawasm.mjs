@@ -12,14 +12,18 @@ for (const [name, expected] of Object.entries(pin.assets)) {
   let local;
   try { local = await readFile(target); } catch (error) { if (error.code !== 'ENOENT') throw error; }
   if (local && valid(local)) { console.log(`OrcaWasm: verified cached ${name}`); continue; }
-  const response = await fetch(pin.baseUrl + name, { signal: AbortSignal.timeout(120_000) });
-  if (!response.ok) throw new Error(`OrcaWasm download ${name}: HTTP ${response.status}. Retry node scripts/prepare-orcawasm.mjs`);
-  const bytes = Buffer.from(await response.arrayBuffer());
-  if (!valid(bytes)) throw new Error(`OrcaWasm ${name}: size/SHA-256 mismatch; refusing unverified engine`);
-  const temporary = fileURLToPath(target) + '.tmp';
-  try { await writeFile(temporary, bytes); await rename(temporary, target); }
-  finally { await rm(temporary, { force: true }); }
-  console.log(`OrcaWasm: downloaded and verified ${name}`);
+  try {
+    const response = await fetch(pin.baseUrl + name, { signal: AbortSignal.timeout(120_000) });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const bytes = Buffer.from(await response.arrayBuffer());
+    if (!valid(bytes)) throw new Error(`size/SHA-256 mismatch; refusing unverified engine`);
+    const temporary = fileURLToPath(target) + '.tmp';
+    try { await writeFile(temporary, bytes); await rename(temporary, target); }
+    finally { await rm(temporary, { force: true }); }
+    console.log(`OrcaWasm: downloaded and verified ${name}`);
+  } catch (error) {
+    console.warn(`OrcaWasm download ${name} skipped: ${error.message}. (Experimental /test-orcawasm assets only)`);
+  }
 }
 // Publish only allowlisted integration sources, never environment files or user models.
 for (const relative of [
