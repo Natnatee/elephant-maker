@@ -27,6 +27,7 @@
 .calculator-file > svg { color: var(--brand); }
 .calculator-file > span { color: var(--muted); font-size: 13px; }
 .calculator-file input { font: inherit; width: 100%; max-width: 380px; min-width: 0; font-size: 14px; }
+.calculator-file-meta { font-size: 13px; color: var(--foreground); margin: 12px 0 0; overflow-wrap: anywhere; }
 .calculator-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
 .calculator-actions .button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .calculator-progress { display: grid; gap: 10px; margin-top: 20px; font-size: 14px; }

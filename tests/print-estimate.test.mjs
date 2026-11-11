@@ -19,7 +19,7 @@ function compile(name, dependencies = {}, globals = {}) {
 }
 const pinnedProfile = JSON.parse(readFileSync(new URL("../src/assets/print-estimate-profile.json", import.meta.url), "utf8"));
 const helpers = compile("print-estimate");
-const { compareEstimate, formatDuration, modelBounds, modelsToBinaryStl, validateModelFile, MAX_MODEL_TRIANGLES } = helpers;
+const { compareEstimate, formatDuration, formatFileSize, modelBounds, modelsToBinaryStl, validateModelFile, MAX_MODEL_TRIANGLES } = helpers;
 const bed = { width: 256, depth: 256, height: 256 };
 const object = (x = 10) => ({ name: "model", modelPos: new Float32Array([x, 20, 30, x + 10, 20, 30, x, 30, 40]) });
 
@@ -29,10 +29,10 @@ function cube() {
   return { name: "cube", modelPos: new Float32Array(faces.flatMap(face => face.flatMap(i => v[i]))) };
 }
 
-test("file format and 20 MiB limits", () => {
-  validateModelFile({ name: "MODEL.STL", size: 20 * 1024 * 1024 });
+test("file format and 60 MiB limits", () => {
+  validateModelFile({ name: "MODEL.STL", size: 60 * 1024 * 1024 });
   validateModelFile({ name: "model.3mf", size: 1 });
-  for (const file of [{ name: "a.obj", size: 1 }, { name: "a.stl", size: 0 }, { name: "a.stl", size: NaN }, { name: "a.stl", size: 20 * 1024 * 1024 + 1 }]) assert.throws(() => validateModelFile(file));
+  for (const file of [{ name: "a.obj", size: 1 }, { name: "a.stl", size: 0 }, { name: "a.stl", size: NaN }, { name: "a.stl", size: 60 * 1024 * 1024 + 1 }]) assert.throws(() => validateModelFile(file));
 });
 test("combined bounds and binary STL center/ground together without scaling or mutation", async () => {
   const objects = [object(), object(40)];
@@ -98,6 +98,12 @@ test("duration formatting handles rounding and invalid values", () => {
   assert.equal(formatDuration(3661), "1h 1m");
   assert.equal(formatDuration(90000), "25h 0m");
   for (const n of [-1, NaN, Infinity]) assert.equal(formatDuration(n), "—");
+});
+test("file size formatting handles B, KiB, MiB and invalid values", () => {
+  assert.equal(formatFileSize(512), "512 B");
+  assert.equal(formatFileSize(1536), "1.5 KiB");
+  assert.equal(formatFileSize(25 * 1024 * 1024), "25.00 MiB");
+  for (const n of [-1, NaN, Infinity]) assert.equal(formatFileSize(n), "—");
 });
 
 function engineHarness({ profile = pinnedProfile, stats = {}, pending = false, failure, DOMParser, modelLoader = async () => [cube()] } = {}) {
@@ -389,8 +395,8 @@ test("3MF bounds expanded geometry, graph depth, document count and ZIP expansio
   await assert.rejects(api.normalize3mf(await archiveFile(documents).arrayBuffer()), /maximum 64/);
   const bytes = new Uint8Array(await archiveFile({ "3D/3dmodel.model": "<model/>" }).arrayBuffer());
   // Change the declared central-directory expanded size without allocating a ZIP bomb.
-  for (let i = 0; i < bytes.length - 46; i++) if (new DataView(bytes.buffer).getUint32(i, true) === 0x02014b50) new DataView(bytes.buffer).setUint32(i + 24, 65 * 1024 * 1024, true);
-  await assert.rejects(api.normalize3mf(bytes.buffer), /64 MiB/);
+  for (let i = 0; i < bytes.length - 46; i++) if (new DataView(bytes.buffer).getUint32(i, true) === 0x02014b50) new DataView(bytes.buffer).setUint32(i + 24, 257 * 1024 * 1024, true);
+  await assert.rejects(api.normalize3mf(bytes.buffer), /256 MiB/);
   const many = Object.fromEntries(Array.from({ length: 2049 }, (_, i) => [`sidecar${i}`, ""]));
   await assert.rejects(api.normalize3mf(await archiveFile(many).arrayBuffer()), /archive entries/);
 });

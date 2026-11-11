@@ -52,7 +52,7 @@ export default function OrcaWasmTest() {
       <h2>OrcaSlicer 2.4.2 · WASM patch29 · CC2 0.4 mm</h2>
       <p>{t("ค่าเริ่มต้น Generic PETG และ Standard 0.20 mm หากเลือก G-code จะอ่านเฉพาะ config ไม่รันคำสั่งพิมพ์")}</p>
       <label className="estimate-file">{t("เลือกไฟล์ STL หรือ 3MF")}<input type="file" accept=".stl,.3mf" disabled={busy} onChange={event => { setFile(event.target.files?.[0] ?? null); invalidate(); }} /></label>
-      <p className="estimate-muted">{t("3MF โหลดเฉพาะรูปทรงและรวมเป็น plate เดียว ไม่ใช้สีหรือค่าพิมพ์ต้นฉบับ จำกัดโมเดล 20 MiB")}</p>
+      <p className="estimate-muted">{t("3MF โหลดเฉพาะรูปทรงและรวมเป็น plate เดียว ไม่ใช้สีหรือค่าพิมพ์ต้นฉบับ จำกัดโมเดล 60 MiB")}</p>
       <label className="estimate-file">{t("G-code อ้างอิงสำหรับใช้ค่าพิมพ์เดียวกัน (ไม่บังคับ)")}<input type="file" accept=".gcode" disabled={busy} onChange={event => { setReference(event.target.files?.[0] ?? null); invalidate(); }} /></label>
       {reference && <button type="button" className="button" disabled={busy} onClick={() => { setReference(null); invalidate(); }}>{t("ไม่ใช้ G-code อ้างอิง")}</button>}
       <label className="estimate-file">{t("ซัพพอร์ตสำหรับการประเมิน")}<select value={support} disabled={busy} onChange={event => { setSupport(event.target.value as OrcaWasmSupport); invalidate(); }}>

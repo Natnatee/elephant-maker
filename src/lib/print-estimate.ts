@@ -1,5 +1,5 @@
-export const MAX_MODEL_BYTES = 20 * 1024 * 1024;
-export const MAX_MODEL_TRIANGLES = 500_000;
+export const MAX_MODEL_BYTES = 60 * 1024 * 1024;
+export const MAX_MODEL_TRIANGLES = 1_500_000;
 
 export interface ModelObject { name: string; modelPos: Float32Array }
 export interface ModelBounds {
@@ -11,7 +11,7 @@ export interface ModelBounds {
 export function validateModelFile(file: { name: string; size: number }): void {
   if (!/\.(stl|3mf)$/i.test(file.name)) throw new Error("Only STL and 3MF files are supported.");
   if (!Number.isFinite(file.size) || file.size <= 0 || file.size > MAX_MODEL_BYTES) {
-    throw new Error("Model must be non-empty and at most 20 MiB.");
+    throw new Error("Model must be non-empty and at most 60 MiB.");
   }
 }
 
@@ -22,7 +22,7 @@ export function modelBounds(objects: readonly ModelObject[]): ModelBounds {
   for (const { modelPos } of objects) {
     if (!modelPos.length || modelPos.length % 9) throw new Error("Invalid triangle positions.");
     triangles += modelPos.length / 9;
-    if (triangles > MAX_MODEL_TRIANGLES) throw new Error("Model exceeds the 500,000 triangle limit.");
+    if (triangles > MAX_MODEL_TRIANGLES) throw new Error("Model exceeds the 1,500,000 triangle limit.");
     for (let i = 0; i < modelPos.length; i++) {
       const value = modelPos[i];
       if (!Number.isFinite(value)) throw new Error("Model contains non-finite coordinates.");
@@ -75,4 +75,11 @@ export function formatDuration(seconds: number): string {
   const total = Math.round(seconds);
   const hours = Math.floor(total / 3600), minutes = Math.floor(total % 3600 / 60), remainder = total % 60;
   return hours ? `${hours}h ${minutes}m` : minutes ? `${minutes}m ${remainder}s` : `${remainder}s`;
+}
+
+export function formatFileSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return "—";
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MiB`;
+  if (bytes >= 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
+  return `${Math.round(bytes)} B`;
 }

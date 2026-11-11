@@ -45,7 +45,7 @@ test('STL validation rejects count mismatch, missing vertices, nonfinite/flat/hu
   assert.throws(() => stlPlacement(count), /STL/);
   assert.throws(() => stlPlacement(binaryStl([[NaN,0,0], [10,0,0], [0,10,10]])), /non-finite/);
   assert.throws(() => stlPlacement(binaryStl([[0,0,0], [10,0,0], [0,10,0]])), /positive XYZ/);
-  assert.throws(() => stlPlacement(new Uint8Array(65 * 1024 * 1024)), /64 MiB/);
+  assert.throws(() => stlPlacement(new Uint8Array(257 * 1024 * 1024)), /256 MiB/);
   assert.throws(() => stlPlacement(asciiStl([[0,0,0], [10,0,0]])), /Malformed ASCII/);
   const solidHeader = binaryStl(); solidHeader.set(new TextEncoder().encode('solid binary'));
   assert.equal(stlPlacement(solidHeader).triangles, 1);
@@ -55,8 +55,8 @@ test('3MF archive preflight bounds expanded size and rejects malformed input', (
   view.setUint32(0, 0x02014b50, true); view.setUint32(46, 0x06054b50, true);
   view.setUint16(54, 1, true); view.setUint16(56, 1, true); view.setUint32(58, 46, true);
   validate3mfArchive(zip);
-  view.setUint32(24, 65 * 1024 * 1024, true);
-  assert.throws(() => validate3mfArchive(zip), /64 MiB/);
+  view.setUint32(24, 257 * 1024 * 1024, true);
+  assert.throws(() => validate3mfArchive(zip), /256 MiB/);
   assert.throws(() => validate3mfArchive(new Uint8Array(4)), /Invalid 3MF/);
 });
 test('support overrides reset inherited style in every mode', () => {
@@ -119,11 +119,11 @@ test('browser cancellation terminates worker and rejects AbortError', async () =
 });
 test('browser timeout terminates worker with actionable error', async () => {
   const h = browserHarness(); const promise = h.estimate({ name: 'cube.stl', size: 100 });
-  h.expire(); await assert.rejects(promise, /180 seconds/);
+  h.expire(); await assert.rejects(promise, /300 seconds/);
   assert.equal(h.workers[0].terminated, true);
 });
 test('browser rejects oversize models before creating workers', async () => {
-  const h = browserHarness(); await assert.rejects(h.estimate({ name: 'large.stl', size: 21 * 1024 * 1024 }), /20 MiB/);
+  const h = browserHarness(); await assert.rejects(h.estimate({ name: 'large.stl', size: 61 * 1024 * 1024 }), /60 MiB/);
   assert.equal(h.workers.length, 0);
 });
 test('browser sends allowlisted selected profile and rejects tampering before worker creation', async () => {
@@ -173,7 +173,7 @@ for (const selected of [null, ...JSON.parse(readFileSync(new URL('../src/assets/
   const modelName = process.env.ORCAWASM_MODEL ?? 'cube.stl';
   const profile = selected ?? JSON.parse(readFileSync(new URL('../src/assets/print-estimate-profile.json', import.meta.url)));
   // Extract config + actual tool selection from a large local reference without feeding
-  // its toolpaths into the engine or bypassing the public 20 MiB file limit.
+  // its toolpaths into the engine or bypassing the public 60 MiB file limit.
   const referenceSource = process.env.ORCAWASM_REFERENCE ? readFileSync(process.env.ORCAWASM_REFERENCE, 'utf8') : undefined;
   const referenceText = referenceSource === undefined ? undefined : (referenceSource.match(/^T\d+.*$/m)?.[0] ?? 'T0') + '\n' + referenceSource.match(/;\s*CONFIG_BLOCK_START[\s\S]*?;\s*CONFIG_BLOCK_END/)?.[0];
   const result = await new Promise((resolve, reject) => {

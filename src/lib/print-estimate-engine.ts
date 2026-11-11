@@ -63,7 +63,7 @@ export async function normalize3mf(buffer: ArrayBuffer): Promise<{ buffer: Array
   const files: Record<string, Uint8Array> = unzipSync(new Uint8Array(buffer), {
     filter: (entry: { name: string; originalSize: number }) => {
       expanded += entry.originalSize;
-      if (!Number.isSafeInteger(entry.originalSize) || entry.originalSize < 0 || expanded > 64 * 1024 * 1024) throw new Error("3MF expanded data exceeds 64 MiB.");
+      if (!Number.isSafeInteger(entry.originalSize) || entry.originalSize < 0 || expanded > 256 * 1024 * 1024) throw new Error("3MF expanded data exceeds 256 MiB.");
       if (++entries > 2048 || names.has(entry.name)) throw new Error("Too many or duplicate 3MF archive entries.");
       names.add(entry.name);
       if (/\.model$/i.test(entry.name) && ++modelDocuments > 64) throw new Error("Too many 3MF model documents (maximum 64).");
@@ -195,7 +195,7 @@ export async function normalize3mf(buffer: ArrayBuffer): Promise<{ buffer: Array
       totalVertices += object.getElementsByTagNameNS(core, "vertex").length;
       if (totalVertices > MAX_MODEL_TRIANGLES * 3) throw new Error("3MF vertex count exceeds memory limit.");
       totalTriangles += object.getElementsByTagNameNS(core, "triangle").length;
-      if (totalTriangles > MAX_MODEL_TRIANGLES) throw new Error("Model exceeds the 500,000 triangle limit.");
+      if (totalTriangles > MAX_MODEL_TRIANGLES) throw new Error("Model exceeds the 1,500,000 triangle limit.");
       objects.set(id, object);
     }
     const result = { objects, items };
@@ -295,7 +295,7 @@ export async function normalize3mf(buffer: ArrayBuffer): Promise<{ buffer: Array
   }).join("");
   const xml = `<model xmlns="${core}" unit="millimeter"><resources>${output.join("")}</resources><build>${build}</build></model>`;
   const bytes = strToU8(xml);
-  if (bytes.length > 64 * 1024 * 1024) throw new Error("Normalized 3MF exceeds 64 MiB.");
+  if (bytes.length > 256 * 1024 * 1024) throw new Error("Normalized 3MF exceeds 256 MiB.");
   const archive = zipSync({ "3D/3dmodel.model": bytes });
   return { buffer: archive.buffer.slice(archive.byteOffset, archive.byteOffset + archive.byteLength) as ArrayBuffer,
     warnings: ["3MF geometry-only import: source print settings, material assignments, painting and modifier meshes are ignored; only printable geometry and transforms are used with the pinned CC2 profile and selected support mode. Export a single plate if plate membership is not explicit."] };
@@ -313,7 +313,7 @@ export async function estimatePrint(file: File, options: EstimateOptions = {}): 
   const stopped = new Promise<never>((_, reject) => {
     abort = () => reject(new DOMException("Print estimate aborted.", "AbortError"));
     signal?.addEventListener("abort", abort, { once: true });
-    timer = setTimeout(() => reject(new Error("Print estimate timed out after 120 seconds.")), 120_000);
+    timer = setTimeout(() => reject(new Error("Print estimate timed out after 300 seconds.")), 300_000);
   });
   // Guard every asynchronous boundary: a cancelled loader must never start a new worker later.
   let finished = false;

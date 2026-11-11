@@ -70,7 +70,7 @@ export default function PrintEstimateTest() {
           if (selected) { try { validateModelFile(selected); setFile(selected); } catch (cause) { setError(cause instanceof Error ? cause.message : "Invalid file."); } }
         }} />
       </label>
-      <p className="estimate-muted">{t("สูงสุด 20 MiB / 500,000 สามเหลี่ยม • STL ใช้หน่วย mm • 3MF project อ่านเฉพาะรูปทรง ใช้โปรไฟล์ CC2 ของเว็บ ไม่ใช้ค่าพิมพ์หรือสีเดิม")}</p>
+      <p className="estimate-muted">{t("สูงสุด 60 MiB / 1,500,000 สามเหลี่ยม • STL ใช้หน่วย mm • 3MF project อ่านเฉพาะรูปทรง ใช้โปรไฟล์ CC2 ของเว็บ ไม่ใช้ค่าพิมพ์หรือสีเดิม")}</p>
       <div className="estimate-buttons">
         <button type="button" className="button primary" disabled={!file || busy} onClick={() => void estimate()}>{t("ประเมินเวลาพิมพ์")}</button>
         {busy && <button type="button" className="button" onClick={() => { controller.current?.abort(); }}>{t("ยกเลิก")}</button>}

@@ -8,7 +8,7 @@ import { parsePrintProfile, type PrintProfileSettings } from "@/lib/print-profil
 import { useLanguage } from "./language-provider";
 import { Icon } from "./icons";
 import { calculatorDefaults, getCalculatorProfileById, listPrinters, nozzleChoices, materialChoices } from "@/lib/print-calculator-profiles";
-import { formatDuration, validateModelFile } from "@/lib/print-estimate";
+import { formatDuration, formatFileSize, validateModelFile } from "@/lib/print-estimate";
 import type { OrcaWasmEstimate } from "@/lib/orcawasm-estimate";
 import PrintModelPreview from "./print-model-preview";
 import "./print-calculator.css";
@@ -23,6 +23,7 @@ export default function PrintCalculator() {
   const profile = useMemo(() => getCalculatorProfileById(profileId), [profileId]);
   const printer = printers.find(p => p.id === profile.printerId)!;
   const [file, setFile] = useState<File | null>(null);
+  const [selectedFileInfo, setSelectedFileInfo] = useState<{ name: string; size: number } | null>(null);
   const [scale, setScale] = useState(1);
   const printerDimensions = useMemo(() => {
     const area = profile.machine.printable_area;
@@ -122,10 +123,14 @@ export default function PrintCalculator() {
                   <CalculatorMemberGate locked={!member && !profileLoading}><label>Brim (mm)<input disabled={!member} type="number" min={0} max={20} step={1} value={printOptions.brimWidth} onChange={event => updateOptions({ brimWidth: Math.min(20, Math.max(0, Number(event.target.value))) })} /></label></CalculatorMemberGate>
                 </div><CalculatorMemberGate locked={!member && !profileLoading}><label className="calculator-check"><input type="checkbox" disabled={!member || !support} checked={printOptions.supportOnBuildPlateOnly} onChange={event => updateOptions({ supportOnBuildPlateOnly: event.target.checked })} />{t("สร้าง Support เฉพาะจากฐาน")}</label></CalculatorMemberGate><p className="calculator-hint">{t("ช่องว่างใช้ค่าจากโปรไฟล์เครื่อง · Brim 0 = ปิด · เปลี่ยนค่าพิมพ์ต้องประเมินใหม่")}</p><p className="calculator-hint">{t("Infill 100% ใช้ Rectilinear อัตโนมัติ")}</p></details>
         <label className="calculator-scale">{t("สเกลโมเดล")}<select aria-label={t("สเกลโมเดล")} value={scale} onChange={event => { setScale(Number(event.target.value)); reset(); }}>{scales.map(value => <option key={value} value={value}>×{value}</option>)}</select></label>
-        <label className="calculator-file"><Icon name="cube" size={30} /><strong>{t("เลือกไฟล์ STL หรือ 3MF")}</strong><span>{t("สูงสุด 20 MiB · ประมวลผลในเครื่องคุณ ไม่อัปโหลดไฟล์")}</span><input type="file" accept=".stl,.3mf" onChange={event => {
-          setFile(null); reset(); const selected = event.target.files?.[0];
-          if (selected) { try { validateModelFile(selected); setFile(selected); } catch (cause) { setError(cause instanceof Error ? cause.message : t("ประเมินไม่สำเร็จ")); } }
+        <label className="calculator-file"><Icon name="cube" size={30} /><strong>{t("เลือกไฟล์ STL หรือ 3MF")}</strong><span>{t("สูงสุด 60 MiB · ประมวลผลในเครื่องคุณ ไม่อัปโหลดไฟล์")}</span><input type="file" accept=".stl,.3mf" onChange={event => {
+          setFile(null); setSelectedFileInfo(null); reset(); const selected = event.target.files?.[0];
+          if (selected) {
+            setSelectedFileInfo({ name: selected.name, size: selected.size });
+            try { validateModelFile(selected); setFile(selected); } catch (cause) { setError(cause instanceof Error ? cause.message : t("ประเมินไม่สำเร็จ")); }
+          }
         }} /></label>
+        {selectedFileInfo && <p className="calculator-file-meta" aria-live="polite">{t("ไฟล์ที่เลือก")}: <strong>{selectedFileInfo.name}</strong> ({formatFileSize(selectedFileInfo.size)})</p>}
       </fieldset>
       <p className="calculator-hint">{t("โหลดเฉพาะรูปทรงจาก 3MF ไม่ใช้ค่าพิมพ์หรือสีเดิม จัดกลางฐานโดยไม่หมุน ใช้ได้กับงาน plate เดียว · สเกลมีผลต่อผลประเมิน")}</p>
       {file && <PrintModelPreview file={file} scale={scale} printerDimensions={printerDimensions} />}

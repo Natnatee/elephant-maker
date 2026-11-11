@@ -24,7 +24,9 @@ test('selected printer set, restricted nozzles and genuine material choices', ()
   assert.deepEqual(Array.from(exports.materialChoices), ['PLA', 'PETG', 'ABS', 'TPU', 'ASA']);
   assert.equal(exports.getCalculatorProfile('bambu-a1', 0.4, 'PLA').id, 'bambu-a1-0.4-pla');
   assert.throws(() => exports.getCalculatorProfile('elegoo-cc2', 0.2, 'PLA'), /Unsupported/);
-  assert.throws(() => exports.getCalculatorProfile('elegoo-cc2', 0.4, 'PETG'), /Unsupported/);
+  assert.equal(exports.getCalculatorProfile('elegoo-cc2', 0.4, 'PETG').id, 'elegoo-cc2-0.4-petg');
+  assert.equal(exports.getCalculatorProfile('elegoo-cc2', 0.4, 'TPU').id, 'elegoo-cc2-0.4-tpu');
+  assert.throws(() => exports.getCalculatorProfile('elegoo-cc2', 0.4, 'ASA'), /Unsupported/);
   assert.throws(() => exports.getCalculatorProfile('unknown', 0.4, 'PLA'), /Unsupported/);
   assert.deepEqual(Array.from(new Set(catalog.profiles.map(p => p.label))).sort(), [
     'Anycubic Kobra X',
@@ -51,7 +53,7 @@ test('every exposed profile has exact native smoke evidence and bounded unique c
   assert.ok(Buffer.byteLength(JSON.stringify(catalog)) < 3 * 1024 * 1024);
   assert.equal(new Set(catalog.profiles.map(p => p.id)).size, catalog.profiles.length);
   assert.equal(exports.listPrinters().length, 18);
-  assert.equal(catalog.profiles.length, 108);
+  assert.equal(catalog.profiles.length, 110);
   assert.ok(exports.getCalculatorProfile('bambu-lab-p1s', 0.4, 'PLA'));
   assert.ok(exports.getCalculatorProfile('creality-sparkx-i7', 0.4, 'PLA'));
   for (const nozzle of exports.nozzleChoices) {

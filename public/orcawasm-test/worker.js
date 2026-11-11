@@ -52,9 +52,9 @@
     }
     return config;
   }
-  const MAX_INPUT_BYTES = 20 * 1024 * 1024;
-  const MAX_MESH_BYTES = 64 * 1024 * 1024;
-  const MAX_TRIANGLES = 1_000_000;
+  const MAX_INPUT_BYTES = 60 * 1024 * 1024;
+  const MAX_MESH_BYTES = 256 * 1024 * 1024;
+  const MAX_TRIANGLES = 1_500_000;
   function bedBounds(machine) {
     const area = machine.printable_area;
     const points = (Array.isArray(area) ? area : String(area).split(',')).map(p => String(p).split('x').map(Number));
@@ -66,7 +66,7 @@
     return { min, max };
   }
   function stlPlacement(bytes, bed = { min: [0,0,0], max: [256,256,256] }) {
-    if (!bytes.byteLength || bytes.byteLength > MAX_MESH_BYTES) throw new Error('STL geometry exceeds 64 MiB limit or is empty');
+    if (!bytes.byteLength || bytes.byteLength > MAX_MESH_BYTES) throw new Error('STL geometry exceeds 256 MiB limit or is empty');
     const min = [Infinity, Infinity, Infinity];
     const max = [-Infinity, -Infinity, -Infinity];
     let triangles = 0;
@@ -77,7 +77,7 @@
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     const count = bytes.byteLength >= 84 ? view.getUint32(80, true) : 0;
     if (bytes.byteLength >= 84 && 84 + count * 50 === bytes.byteLength) {
-      if (!count || count > MAX_TRIANGLES) throw new Error('STL triangle count must be 1–1000000');
+      if (!count || count > MAX_TRIANGLES) throw new Error('STL triangle count must be 1–1500000');
       triangles = count;
       for (let i = 0; i < count; i++) for (let j = 0; j < 3; j++) {
         const offset = 84 + i * 50 + 12 + j * 12;
@@ -95,7 +95,7 @@
         facet.lastIndex = offset;
         const match = facet.exec(text);
         if (!match) break;
-        if (++triangles > MAX_TRIANGLES) throw new Error('STL exceeds 1000000 triangles');
+        if (++triangles > MAX_TRIANGLES) throw new Error('STL exceeds 1500000 triangles');
         for (let j = 4; j <= 10; j += 3) vertex(match.slice(j, j + 3).map(Number));
         offset = facet.lastIndex;
       }
@@ -124,7 +124,7 @@
     for (let i = 0; i < count; i++) {
       if (offset + 46 > end || view.getUint32(offset, true) !== 0x02014b50) throw new Error('Malformed 3MF ZIP entry');
       expanded += view.getUint32(offset + 24, true);
-      if (expanded > MAX_MESH_BYTES) throw new Error('3MF declared expanded content exceeds 64 MiB limit');
+      if (expanded > MAX_MESH_BYTES) throw new Error('3MF declared expanded content exceeds 256 MiB limit');
       if (view.getUint16(offset + 8, true) & 1) throw new Error('Encrypted 3MF is unsupported');
       offset += 46 + view.getUint16(offset + 28, true) + view.getUint16(offset + 30, true) + view.getUint16(offset + 32, true);
     }
@@ -185,7 +185,7 @@
   async function run(data) {
     const started = performance.now();
     const stage = (value) => scope.postMessage({ type: 'stage', stage: value });
-    if (!data.file.size || data.file.size > MAX_INPUT_BYTES || !/\.(stl|3mf)$/i.test(data.file.name)) throw new Error('Model must be STL/3MF, nonempty and at most 20 MiB');
+    if (!data.file.size || data.file.size > MAX_INPUT_BYTES || !/\.(stl|3mf)$/i.test(data.file.name)) throw new Error('Model must be STL/3MF, nonempty and at most 60 MiB');
     if (data.referenceText !== undefined && new TextEncoder().encode(data.referenceText).byteLength > 128 * 1024 * 1024) throw new Error('Reference G-code exceeds 128 MiB');
     stage('loading');
     const script = new URL('assets/slicer-mt.js', scope.location.href).href;

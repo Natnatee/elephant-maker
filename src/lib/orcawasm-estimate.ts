@@ -27,11 +27,11 @@ export interface OrcaWasmEstimate {
   ironing: boolean;
   engineVersion: string;
 }
-const MAX_BYTES = 20 * 1024 * 1024;
+const MAX_BYTES = 60 * 1024 * 1024;
 export async function estimateOrcaWasm(file: File, options: OrcaWasmEstimateOptions = {}): Promise<OrcaWasmEstimate> {
   if (options.signal?.aborted) throw new DOMException('OrcaWasm cancelled', 'AbortError');
   if (!/\.(stl|3mf)$/i.test(file.name)) throw new Error('OrcaWasm accepts STL or 3MF geometry only');
-  if (!file.size || file.size > MAX_BYTES) throw new Error('Model must be nonempty and at most 20 MiB');
+  if (!file.size || file.size > MAX_BYTES) throw new Error('Model must be nonempty and at most 60 MiB');
   if (options.referenceFile && (!/\.gcode$/i.test(options.referenceFile.name) || !options.referenceFile.size || options.referenceFile.size > 128 * 1024 * 1024)) throw new Error('Reference must be a nonempty .gcode file at most 128 MiB');
   const selectedProfile = options.profile ? validateCalculatorProfile(options.profile) : profile;
   if (options.profile && options.referenceFile) throw new Error('Catalog profiles cannot be combined with reference G-code overrides');
@@ -51,7 +51,7 @@ export async function estimateOrcaWasm(file: File, options: OrcaWasmEstimateOpti
       if (error) reject(error); else resolve(result!);
     };
     const abort = () => finish(new DOMException('OrcaWasm cancelled', 'AbortError'));
-    const timer = setTimeout(() => finish(new Error('OrcaWasm exceeded 180 seconds; worker terminated')), 180_000);
+    const timer = setTimeout(() => finish(new Error('OrcaWasm exceeded 300 seconds; worker terminated')), 300_000);
     options.signal?.addEventListener('abort', abort, { once: true });
     worker.onerror = (event) => finish(new Error(event.message || 'OrcaWasm worker failed; verify prepared assets and COOP/COEP headers'));
     worker.onmessageerror = () => finish(new Error('Invalid OrcaWasm worker message'));

@@ -105,10 +105,11 @@ for (const vendor of vendors) {
     cache.set(name, value);
     return value;
   }
+  const cc2VendorFilaments = new Set(['Elegoo PETG @ECC2', 'Elegoo TPU 95A @ECC2']);
   const processes = [], filaments = [];
   for (const [list, target] of [[index.process_list, processes], [index.filament_list, filaments]]) {
     for (const entry of list) {
-      if (target === filaments && !new RegExp(`^Generic (${supportedMaterials.join('|')})(?:\\s|$)`, 'i').test(entry.name)) continue;
+      if (target === filaments && !new RegExp(`^Generic (${supportedMaterials.join('|')})(?:\\s|$)`, 'i').test(entry.name) && !(vendor === 'Elegoo' && cc2VendorFilaments.has(entry.name))) continue;
       try { const p = await resolve(entry.name); if (p.instantiation === 'true') target.push(p); }
       catch (e) { exclusions.push({ vendor, name: entry.name, reason: e.message }); }
     }
@@ -131,7 +132,11 @@ for (const vendor of vendors) {
       const printerId = label === 'Bambu Lab A1' ? 'bambu-a1' : label === 'Elegoo Centauri Carbon 2' ? 'elegoo-cc2' : slug(label);
       let added = 0;
       for (const material of supportedMaterials) {
-        const matches = filaments.filter(f => f.name.toLowerCase().startsWith(`generic ${material.toLowerCase()}`) && f.filament_type?.[0] === material && compatible(f, entry.name) && (!f.compatible_prints?.length || f.compatible_prints.includes(process.name)) && !f.compatible_prints_condition?.trim()).sort((a,b) => a.name.localeCompare(b.name));
+        const isCompatible = f => f.filament_type?.[0] === material && compatible(f, entry.name) && (!f.compatible_prints?.length || f.compatible_prints.includes(process.name)) && !f.compatible_prints_condition?.trim();
+        let matches = filaments.filter(f => f.name.toLowerCase().startsWith(`generic ${material.toLowerCase()}`) && isCompatible(f)).sort((a,b) => a.name.localeCompare(b.name));
+        if (!matches.length && printerId === 'elegoo-cc2' && nozzle === 0.4) {
+          matches = filaments.filter(f => cc2VendorFilaments.has(f.name) && isCompatible(f)).sort((a,b) => a.name.localeCompare(b.name));
+        }
         if (!matches.length) continue;
         const filament = matches[0];
         const id = `${printerId}-${nozzle}-${material.toLowerCase()}`;
