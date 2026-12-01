@@ -370,6 +370,9 @@ export function PixelArtMaker() {
   const [loadedCode, setLoadedCode] = useState<string | null>(null);
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [gallerySearch, setGallerySearch] = useState("");
+  const [canDelete, setCanDelete] = useState(false);
+  const [deletingCode, setDeletingCode] = useState<string | null>(null);
+  const [galleryError, setGalleryError] = useState<string | null>(null);
   const [message, setMessage] = useState<{ tone: "error" | "info"; text: string } | null>(null);
 
   const view = preview ?? pixels;
@@ -495,9 +498,34 @@ export function PixelArtMaker() {
     try {
       const res = await fetch("/api/pixel-art", { cache: "no-store" });
       const data = await res.json();
-      if (res.ok && data.ok && Array.isArray(data.items)) setRecent(data.items);
+      if (res.ok && data.ok && Array.isArray(data.items)) {
+        setRecent(data.items);
+        setCanDelete(data.canDelete === true);
+      }
     } catch { /* silent */ }
   }, []);
+
+  const deleteArtwork = async (art: Artwork) => {
+    if (!canDelete || deletingCode) return;
+    if (!window.confirm(`ลบผลงาน ${art.code} "${art.title}" ถาวรหรือไม่?`)) return;
+    setDeletingCode(art.code);
+    setGalleryError(null);
+    try {
+      const res = await fetch(`/api/pixel-art?code=${encodeURIComponent(art.code)}`, { method: "DELETE" });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        if (res.status === 401 || res.status === 403) setCanDelete(false);
+        throw new Error(data.error || "ลบผลงานไม่สำเร็จ");
+      }
+      setRecent((items) => items.filter((item) => item.code !== art.code));
+      if (loadedCode === art.code) setLoadedCode(null);
+      if (saved?.code === art.code) setSaved(null);
+    } catch (error) {
+      setGalleryError(error instanceof Error ? error.message : "ลบผลงานไม่สำเร็จ");
+    } finally {
+      setDeletingCode(null);
+    }
+  };
 
   const save = async () => {
     if (saving) return;
@@ -618,7 +646,10 @@ export function PixelArtMaker() {
       try {
         const res = await fetch("/api/pixel-art", { cache: "no-store" });
         const data = await res.json();
-        if (!unmounted && res.ok && data.ok && Array.isArray(data.items)) setRecent(data.items);
+        if (!unmounted && res.ok && data.ok && Array.isArray(data.items)) {
+          setRecent(data.items);
+          setCanDelete(data.canDelete === true);
+        }
       } catch { /* silent */ }
     })();
     return () => { unmounted = true; };
@@ -1316,13 +1347,14 @@ export function PixelArtMaker() {
                 />
                 <span className="pxm-gallery-count">{filteredGallery.length} ผลงาน</span>
               </div>
+              {galleryError && <p role="alert">{galleryError}</p>}
               <div className="pxm-gallery-grid">
                 {filteredGallery.length === 0 && (
                   <div className="pxm-gallery-empty">ไม่พบผลงานที่ตรงกับคำค้นหา</div>
                 )}
                 {filteredGallery.map((art) => (
+                  <div key={art.code}>
                   <button
-                    key={art.code}
                     type="button"
                     className={`pxm-gallery-card${loadedCode === art.code ? " on" : ""}`}
                     onClick={() => {
@@ -1339,6 +1371,18 @@ export function PixelArtMaker() {
                       <span className="pxm-gallery-title" title={art.title}>{art.title || "ไม่มีชื่อ"}</span>
                     </div>
                   </button>
+                  {canDelete && (
+                    <button
+                      type="button"
+                      className="pxm-side-btn"
+                      disabled={deletingCode !== null}
+                      onClick={() => void deleteArtwork(art)}
+                      aria-label={`ลบผลงาน ${art.code} ${art.title}`}
+                    >
+                      {deletingCode === art.code ? "กำลังลบ..." : "ลบผลงาน"}
+                    </button>
+                  )}
+                  </div>
                 ))}
               </div>
             </div>

@@ -4,71 +4,76 @@ import { DEFAULT_PIXEL_ARTS, PixelArtItem } from "@/lib/default-pixel-arts";
 const headers = { "Cache-Control": "no-store, max-age=0" };
 const reply = (body: unknown, status = 200) => Response.json(body, { status, headers });
 
+const DELETE_USER_ID = "51f75622-698e-4158-90f7-dc863f790962";
+
 export async function GET(request: Request) {
+  const url = new URL(request.url);
+  const code = url.searchParams.get("code")?.trim();
+  const padded = code ? code.padStart(5, "0") : null;
   try {
-    const url = new URL(request.url);
-    const code = url.searchParams.get("code")?.trim();
-
-    if (code) {
-      const padded = code.padStart(5, "0");
-      let item: PixelArtItem | null = null;
-
-      try {
-        const client = await createClient();
-        const { data, error } = await client
-          .from("pixel_arts")
-          .select("id, code, title, bitmap_hex, created_at")
-          .eq("code", padded)
-          .maybeSingle();
-
-        if (!error && data) {
-          item = data as PixelArtItem;
-        }
-      } catch {
-        /* database query failed or table not ready */
-      }
-
-      if (!item) {
-        const fallback = DEFAULT_PIXEL_ARTS.find((d) => d.code === padded);
-        if (fallback) item = fallback;
-      }
-
-      if (!item) {
-        return reply({ error: "ไม่พบผลงานรหัสนี้" }, 404);
-      }
-      return reply({ ok: true, item });
+    const client = await createClient();
+    let canDelete = false;
+    try {
+      const { data: { user }, error } = await client.auth.getUser();
+      canDelete = !error && !!user && !user.is_anonymous && user.id === DELETE_USER_ID;
+    } catch {
+      /* Auth failure must not prevent public reads or grant deletion. */
     }
 
-    // Default: Return recent artworks for dropdown/quick picker
-    let dbItems: PixelArtItem[] = [];
-    try {
-      const client = await createClient();
+    if (padded) {
       const { data, error } = await client
         .from("pixel_arts")
         .select("id, code, title, bitmap_hex, created_at")
-        .order("created_at", { ascending: false })
-        .limit(30);
-
-      if (!error && Array.isArray(data)) {
-        dbItems = data as PixelArtItem[];
-      }
-    } catch {
-      /* database query failed or table not ready */
+        .eq("code", padded)
+        .maybeSingle();
+      if (error) throw error;
+      if (!data) return reply({ error: "ไม่พบผลงานรหัสนี้", canDelete }, 404);
+      return reply({ ok: true, item: data as PixelArtItem, canDelete });
     }
 
-    // Merge database items with default presets (no duplicates)
-    const seen = new Set(dbItems.map((it) => it.code));
-    const merged = [...dbItems];
-    for (const def of DEFAULT_PIXEL_ARTS) {
-      if (!seen.has(def.code)) {
-        merged.push(def);
-        seen.add(def.code);
-      }
-    }
-
-    return reply({ ok: true, items: merged });
+    const { data, error } = await client
+      .from("pixel_arts")
+      .select("id, code, title, bitmap_hex, created_at")
+      .order("created_at", { ascending: false })
+      .limit(30);
+    if (error || !Array.isArray(data)) throw error ?? new Error("Invalid pixel art response");
+    return reply({ ok: true, items: data as PixelArtItem[], canDelete });
   } catch {
-    return reply({ ok: true, items: DEFAULT_PIXEL_ARTS });
+    if (padded) {
+      const item = DEFAULT_PIXEL_ARTS.find((item) => item.code === padded);
+      if (!item) return reply({ error: "ไม่พบผลงานรหัสนี้", canDelete: false }, 404);
+      return reply({ ok: true, item, canDelete: false });
+    }
+    return reply({ ok: true, items: DEFAULT_PIXEL_ARTS, canDelete: false });
+  }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    const client = await createClient();
+    const { data: { user }, error: authError } = await client.auth.getUser();
+    if (authError || !user || user.is_anonymous) {
+      return reply({ error: "กรุณาเข้าสู่ระบบก่อน" }, 401);
+    }
+    if (user.id !== DELETE_USER_ID) {
+      return reply({ error: "คุณไม่มีสิทธิ์ลบผลงาน" }, 403);
+    }
+
+    const code = new URL(request.url).searchParams.get("code")?.trim();
+    if (!code || !/^\d{1,5}$/.test(code) || Number(code) === 0) {
+      return reply({ error: "รหัสผลงานไม่ถูกต้อง" }, 400);
+    }
+    const { data, error } = await client
+      .from("pixel_arts")
+      .delete()
+      .eq("code", code.padStart(5, "0"))
+      .select("id, code, title, bitmap_hex, created_at")
+      .maybeSingle();
+    if (error) return reply({ error: "ลบผลงานไม่สำเร็จ" }, 500);
+    if (!data) return reply({ error: "ไม่พบผลงานรหัสนี้" }, 404);
+    return reply({ ok: true, item: data });
+  } catch {
+    return reply({ error: "เกิดข้อผิดพลาดขณะลบ" }, 500);
   }
 }
 
