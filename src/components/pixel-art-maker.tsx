@@ -337,6 +337,32 @@ export function PixelArtMaker() {
   const dragRef = useRef<Drag | null>(null);
   const dropRef = useRef<HTMLDivElement>(null);
   const screenMenuRef = useRef<HTMLDivElement>(null);
+  const bezelRef = useRef<HTMLDivElement>(null);
+  const touches = useRef(new Map<number, Pt>());
+  const gesture = useRef<{ distance: number; center: Pt; scale: number; pan: Pt } | null>(null);
+  const touchSession = useRef(false);
+  const touchSelection = useRef<Box | null>(null);
+  const pendingTouchAction = useRef<(() => void) | null>(null);
+  const [compact, setCompact] = useState(false);
+  const [bezelSize, setBezelSize] = useState({ w: 0, h: 0 });
+  const [touchScale, setTouchScale] = useState(1);
+  const [pan, setPan] = useState<Pt>({ x: 0, y: 0 });
+  const [savePanelOpen, setSavePanelOpen] = useState(false);
+
+  useEffect(() => {
+    const bezel = bezelRef.current;
+    if (!bezel) return;
+    const media = window.matchMedia("(max-width: 900px)");
+    const measure = () => {
+      setCompact(media.matches);
+      setBezelSize({ w: bezel.clientWidth - 16, h: bezel.clientHeight - 16 });
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(bezel);
+    media.addEventListener("change", measure);
+    measure();
+    return () => { observer.disconnect(); media.removeEventListener("change", measure); };
+  }, []);
 
   // Screen resolution state
   const [screenW, setScreenW] = useState(DEFAULT_W);
@@ -430,6 +456,8 @@ export function PixelArtMaker() {
   const applyResolution = useCallback((newW: number, newH: number) => {
     setScreenW(newW);
     setScreenH(newH);
+    setTouchScale(1);
+    setPan({ x: 0, y: 0 });
     setPixels(new Uint8Array(newW * newH));
     setPreview(null);
     setPast([]);
@@ -468,6 +496,8 @@ export function PixelArtMaker() {
 
     setScreenW(w);
     setScreenH(h);
+    setTouchScale(1);
+    setPan({ x: 0, y: 0 });
     setPixels(fromHex(art.bitmap_hex, w, h));
     setPast([]);
     setFuture([]);
@@ -655,17 +685,83 @@ export function PixelArtMaker() {
     return () => { unmounted = true; };
   }, []);
 
+  const fitScale = compact && bezelSize.w > 0 && bezelSize.h > 0
+    ? Math.min(bezelSize.w / (screenW * zoom), bezelSize.h / (screenH * zoom), 1)
+    : 1;
+  const displayScale = compact ? fitScale * touchScale : 1;
+  const resetView = () => { setTouchScale(1); setPan({ x: 0, y: 0 }); };
+  const limitPan = (p: Pt, scale: number): Pt => ({
+    x: Math.max(-Math.max(0, (screenW * zoom * scale - bezelSize.w) / 2), Math.min(Math.max(0, (screenW * zoom * scale - bezelSize.w) / 2), p.x)),
+    y: Math.max(-Math.max(0, (screenH * zoom * scale - bezelSize.h) / 2), Math.min(Math.max(0, (screenH * zoom * scale - bezelSize.h) / 2), p.y)),
+  });
+
+  // Track on the bezel so a second finger can start outside the image.
+  const onTouchDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== "touch" || !compact) return;
+    if (touches.current.size === 0) touchSelection.current = selection;
+    touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    e.currentTarget.setPointerCapture(e.pointerId);
+    if (touches.current.size >= 2) {
+      e.preventDefault();
+      e.stopPropagation();
+      touchSession.current = true;
+      dragRef.current = null;
+      pendingTouchAction.current = null;
+      setPreview(null);
+      setSelection(touchSelection.current);
+      setHover(null);
+      const [a, b] = [...touches.current.values()];
+      gesture.current = { distance: Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)), center: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, scale: touchScale, pan };
+    }
+  };
+  const onTouchMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!touches.current.has(e.pointerId)) return;
+    touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const g = gesture.current;
+    if (!touchSession.current) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!g || touches.current.size < 2) return;
+    const [a, b] = [...touches.current.values()];
+    const nextScale = Math.max(1, Math.min(8, g.scale * Math.hypot(b.x - a.x, b.y - a.y) / g.distance));
+    const center = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    const bounds = e.currentTarget.getBoundingClientRect();
+    const anchor = { x: g.center.x - bounds.left - bounds.width / 2, y: g.center.y - bounds.top - bounds.height / 2 };
+    const ratio = nextScale / g.scale;
+    setTouchScale(nextScale);
+    setPan(limitPan({ x: center.x - g.center.x + anchor.x - (anchor.x - g.pan.x) * ratio, y: center.y - g.center.y + anchor.y - (anchor.y - g.pan.y) * ratio }, fitScale * nextScale));
+  };
+  const onTouchEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!touches.current.delete(e.pointerId)) return;
+    if (touchSession.current || e.type === "pointercancel" || e.type === "lostpointercapture") {
+      e.stopPropagation();
+      dragRef.current = null;
+      pendingTouchAction.current = null;
+      setPreview(null);
+      setHover(null);
+    } else {
+      pendingTouchAction.current?.();
+      pendingTouchAction.current = null;
+      onPointerUp();
+    }
+    if (touches.current.size === 0) {
+      gesture.current = null;
+      touchSession.current = false;
+    }
+  };
+
   // Pointer drawing handlers
   const canvasCoord = (e: React.PointerEvent<HTMLCanvasElement>): Pt => {
-    const rectCanvas = e.currentTarget.getBoundingClientRect();
-    const x = Math.floor((e.clientX - rectCanvas.left) / zoom);
-    const y = Math.floor((e.clientY - rectCanvas.top) / zoom);
+    const rectCanvas = canvasRef.current!.getBoundingClientRect();
+    const x = Math.floor((e.clientX - rectCanvas.left) * screenW / rectCanvas.width);
+    const y = Math.floor((e.clientY - rectCanvas.top) * screenH / rectCanvas.height);
     return { x: Math.max(0, Math.min(screenW - 1, x)), y: Math.max(0, Math.min(screenH - 1, y)) };
   };
 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     e.preventDefault();
-    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    if (e.pointerType !== "touch" || !compact) e.currentTarget.setPointerCapture(e.pointerId);
+    if (touchSession.current) return;
     const p = canvasCoord(e);
     const rightClick = e.button === 2;
     const color = rightClick ? 0 : 1;
@@ -673,13 +769,15 @@ export function PixelArtMaker() {
     if (tool === "text") {
       const next = new Uint8Array(pixels);
       stampText(next, p.x, p.y, text, textSize, color, screenW, screenH);
-      commit(next);
+      if (e.pointerType === "touch" && compact) pendingTouchAction.current = () => commit(next);
+      else commit(next);
       return;
     }
     if (tool === "fill") {
       const next = new Uint8Array(pixels);
       flood(next, p.x, p.y, color, screenW, screenH);
-      commit(next);
+      if (e.pointerType === "touch" && compact) pendingTouchAction.current = () => commit(next);
+      else commit(next);
       return;
     }
     if (tool === "pencil" || tool === "eraser") {
@@ -993,7 +1091,7 @@ export function PixelArtMaker() {
                     key={z}
                     type="button"
                     className={`pxm-zoom-btn${zoom === z ? " on" : ""}`}
-                    onClick={() => setZoom(z)}
+                    onClick={() => { setZoom(z); resetView(); }}
                   >
                     {z}×
                   </button>
@@ -1003,8 +1101,15 @@ export function PixelArtMaker() {
           </div>
 
           {/* OLED screen canvas bezel */}
-          <div className="pxm-bezel">
-            <div className="pxm-screen" style={{ width: screenW * zoom, height: screenH * zoom }}>
+          <div className="pxm-bezel" ref={bezelRef}
+            onPointerDownCapture={onTouchDown}
+            onPointerMoveCapture={onTouchMove}
+            onPointerUpCapture={onTouchEnd}
+            onPointerCancelCapture={onTouchEnd}
+            onLostPointerCapture={onTouchEnd}
+            onPointerMove={(e) => { if (e.target === e.currentTarget && e.pointerType === "touch" && compact && !touchSession.current) onPointerMove(e as unknown as React.PointerEvent<HTMLCanvasElement>); }}
+          >
+            <div className="pxm-screen" style={{ width: screenW * zoom, height: screenH * zoom, flexShrink: 0, transform: compact ? `translate(${limitPan(pan, displayScale).x}px, ${limitPan(pan, displayScale).y}px) scale(${displayScale})` : undefined }}>
               <canvas
                 ref={canvasRef}
                 width={screenW * zoom}
@@ -1013,7 +1118,7 @@ export function PixelArtMaker() {
                 onPointerDown={onPointerDown}
                 onPointerMove={onPointerMove}
                 onPointerUp={onPointerUp}
-                onPointerCancel={onPointerUp}
+                onPointerCancel={() => { dragRef.current = null; setPreview(null); }}
                 onPointerLeave={() => setHover(null)}
                 onContextMenu={(e) => e.preventDefault()}
               />
@@ -1026,6 +1131,10 @@ export function PixelArtMaker() {
             </div>
           </div>
 
+          <div className="pxm-touch-help">
+            <span>1 นิ้ววาด · 2 นิ้วเลื่อน / ซูม</span>
+            <button type="button" className="pxm-mini-btn" onClick={resetView}>พอดีจอ</button>
+          </div>
           {/* Stage status */}
           <div className="pxm-status">
             <span>X {hover ? pad3(hover.x) : "---"}</span>
@@ -1061,15 +1170,15 @@ export function PixelArtMaker() {
           </div>
 
           {/* 2. Save Section */}
-          <div className="pxm-card">
-            <div className="pxm-card-title">SAVE & DOWNLOAD</div>
-            <div className="pxm-card-body">
+          <div className="pxm-card pxm-save-panel">
+            <button type="button" className="pxm-card-title pxm-panel-toggle" aria-expanded={!compact || savePanelOpen} aria-controls="pxm-save-content" onClick={() => setSavePanelOpen((v) => !v)}>SAVE & DOWNLOAD <span>{savePanelOpen ? "−" : "+"}</span></button>
+            <div id="pxm-save-content" className="pxm-card-body" hidden={compact && !savePanelOpen}>
               <input
                 className="pxm-input"
                 value={title}
                 maxLength={80}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="ตั้งชื่อผลงาน (Optional)"
+                placeholder="ตั้งชื่อผลงานก่อนบันทึก"
                 aria-label="ชื่อผลงาน"
               />
               <button

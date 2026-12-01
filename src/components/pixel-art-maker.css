@@ -1209,3 +1209,89 @@ body:has(.pxm) {
   flex: 1;
   height: 34px;
 }
+
+/* Keep the desktop studio compact; small screens use normal document flow. */
+.pxm-touch-help { display: none; }
+.pxm-panel-toggle {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  border: 0;
+  text-align: left;
+}
+.pxm-panel-toggle > span { display: none; }
+.pxm-card-body[hidden] { display: none; }
+.pxm button:focus-visible, .pxm input:focus-visible {
+  outline: 2px solid var(--hot);
+  outline-offset: 3px;
+}
+
+@media (max-width: 900px) {
+  html:has(.pxm), body:has(.pxm) { overflow-y: auto; }
+  .site-content:has(.pxm) {
+    display: block;
+    min-height: 0;
+    max-height: none;
+    overflow: visible;
+  }
+  .pxm { padding: 8px 8px max(16px, env(safe-area-inset-bottom)); }
+  .pxm-head { flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+  .pxm-head-left { flex-wrap: wrap; }
+  .pxm-title-text { font-size: 13px; }
+  .pxm-tagline { white-space: normal; font-size: 11px; }
+  .pxm-body { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 10px; }
+  .pxm-stage { grid-row: 1; height: auto; gap: 8px; }
+  .pxm-stage-bar, .pxm-stage-left, .pxm-stage-right { flex-wrap: wrap; gap: 8px; }
+  .pxm-stage-bar { padding: 0; }
+  .pxm-stage-left, .pxm-stage-right { width: 100%; }
+  .pxm-bezel {
+    flex: none;
+    height: clamp(180px, 38svh, 380px);
+    box-sizing: border-box;
+    touch-action: none;
+    user-select: none;
+  }
+  .pxm-touch-help { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--dim); }
+  .pxm-tools { grid-row: 2; flex-direction: row; flex-wrap: wrap; gap: 12px; }
+  .pxm-tool-section { min-width: 0; }
+  .pxm-tool-grid { grid-template-columns: repeat(4, 44px); gap: 7px; margin-top: 6px; }
+  .pxm-tool { width: 44px; height: 44px; }
+  .pxm-tool[data-tip]::after { display: none; }
+  .pxm-side { min-width: 0; gap: 12px; }
+  .pxm-side > .pxm-card:first-child { display: none; }
+  .pxm-card-body { padding: 10px; gap: 10px; }
+  .pxm-panel-toggle { min-height: 44px; align-items: center; cursor: pointer; }
+  .pxm-panel-toggle > span { display: inline; }
+  .pxm-input, .pxm-text-input { font-size: 16px; min-width: 0; }
+  .pxm-input, .pxm-side-btn, .pxm-drop-btn, .pxm-screen-btn,
+  .pxm-mini-btn, .pxm-zoom-btn, .pxm-brush-btn, .pxm-text-size-btn,
+  .pxm-quick-btn { min-height: 44px; height: auto; }
+  .pxm-zoom-btn, .pxm-brush-btn, .pxm-text-size-btn { min-width: 36px; }
+  .pxm-brush-tip { display: none; }
+  .pxm-brush-control { padding: 0 4px; }
+  .pxm-text-bar { flex-wrap: wrap; max-width: 100%; box-sizing: border-box; }
+  .pxm-text-input { height: 44px; width: 120px; flex: 1; }
+  .pxm-status { flex-wrap: wrap; gap: 6px 10px; font-size: 9px; }
+  .pxm-status .grow { display: none; }
+  .pxm-screen-menu { width: min(270px, calc(100vw - 56px)); max-height: 60svh; overflow-y: auto; box-sizing: border-box; }
+  .pxm-screen-item { min-height: 44px; }
+  .pxm-modal { padding: 10px; box-sizing: border-box; }
+  .pxm-modal-card { max-width: 100%; max-height: calc(100dvh - 20px); overflow-y: auto; }
+  .pxm-modal-head { gap: 8px; font-size: 11px; flex-shrink: 0; }
+  .pxm-modal-close { width: 44px; height: 44px; flex-shrink: 0; }
+  .pxm-modal-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pxm-modal-actions button { min-width: 0; }
+  .pxm-gallery-modal { height: min(760px, calc(100dvh - 20px)); max-height: calc(100dvh - 20px); overflow: hidden; }
+  .pxm-gallery-body { padding: 10px; }
+  .pxm-gallery-toolbar { flex-wrap: wrap; }
+  .pxm-gallery-search { flex-basis: 100%; }
+  .pxm-gallery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); min-height: 0; max-height: none; overscroll-behavior: contain; }
+  .pxm-gallery-grid > div { min-width: 0; }
+  .pxm-gallery-card { width: 100%; min-width: 0; box-sizing: border-box; }
+  .pxm-gallery-info { flex-wrap: wrap; }
+  .pxm-gallery-title { min-width: 0; }
+  .pxm-custom-inputs { flex-wrap: wrap; gap: 8px; padding: 8px; }
+  .pxm-custom-label { font-size: 9px; }
+  .pxm-custom-actions { flex-wrap: wrap; }
+  .pxm-custom-actions .pxm-side-btn { flex-basis: 100%; }
+}
